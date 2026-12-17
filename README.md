@@ -33,7 +33,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 ## Tuning panel (F1)
 Press **F1** in game to open sliders for gravity, bounce strength, bounciness, scroll speeds, wind, wall bounciness, vine length and camera follow point.
 The game pauses while the panel is open. Values save to `user://tuning.cfg`. **Copy values** puts them on the clipboard.
-Turn the panel off for a release with `ENABLED := false` in `scripts/tune_panel.gd`.
+The panel works when running from Godot, or in a release build launched with `-- --tune`. Store builds hide it.
 
 ## Building
 1. Install Godot 4.8 and its export templates (*Editor → Manage Export Templates*).
@@ -52,6 +52,10 @@ Turn the panel off for a release with `ENABLED := false` in `scripts/tune_panel.
 
 On Android, the back button pauses a run, and the game auto-pauses when you switch apps.
 
+### Google Play (AAB)
+The **Android Play Store** preset builds a signed Android App Bundle with Gradle (it needs the Android build template in `android/build`, which Godot installs from *Project → Install Android Build Template*).
+Store listing text, graphics and a step-by-step Play Console guide are in [`docs/play-store/`](docs/play-store/PUBLISHING_GUIDE.md).
+
 ## Project layout
 - `scripts/game.gd`: game flow, physics, camera, spawning, scoring
 - `scripts/puff.gd`: the hero, drawn procedurally
@@ -68,6 +72,9 @@ On Android, the back button pauses a run, and the game auto-pauses when you swit
 ## Testing
 - `godot --path . -- --autoshot=<folder>` runs a bot through every screen and saves screenshots to the folder.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
+
+## Privacy
+Dandy Drift collects no data, shows no ads and needs no internet. See [PRIVACY.md](PRIVACY.md).
 
 ## License
 - **Code:** [MIT](LICENSE).

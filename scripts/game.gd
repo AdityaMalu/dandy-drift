@@ -1,7 +1,7 @@
 extends Node2D
 ## Dandy Drift: draw vines under a drifting dandelion puff to keep it in the air.
 
-enum State { MENU, PLAY, DYING, OVER }
+enum State { MENU, PLAY, DYING, OVER, PROMO }
 
 const Puff := preload("res://scripts/puff.gd")
 const Vine := preload("res://scripts/vine.gd")
@@ -41,6 +41,7 @@ var _cam_left := 0.0  # world x of the screen's left edge = the bouncy wall
 var _max_x := 0.0
 var _tune_panel: CanvasLayer
 var _test_mode := false
+var _promo_dir := ""
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _dying_t := 0.0
@@ -63,6 +64,8 @@ func _ready() -> void:
 			_shot_dir = a.substr(11)
 		if a == "--physics-test":
 			_test_mode = true
+		if a.begins_with("--promo="):
+			_promo_dir = a.substr(8)
 
 	add_child(Backdrop.new())
 	_decor_layer = Node2D.new()
@@ -102,6 +105,8 @@ func _ready() -> void:
 		_run_autoshot()
 	elif _test_mode:
 		_run_physics_test()
+	elif _promo_dir != "":
+		_run_promo()
 
 
 func _t2d(path: String) -> Texture2D:
@@ -275,7 +280,7 @@ func _physics_process(delta: float) -> void:
 			_update_entities(delta)
 			if _dying_t > 1.5:
 				_finish_run()
-		State.OVER:
+		State.OVER, State.PROMO:
 			_update_entities(delta)
 
 
@@ -784,4 +789,43 @@ func _run_physics_test() -> void:
 		if puff.position.y > 450.0 and puff.velocity.y > 0.0 and vine == null:
 			_test_vine(puff.position + Vector2(-150, 80), puff.position + Vector2(150, 80))
 	print("TEST done state=", state)
+	tree.quit()
+
+
+## --promo=<folder>: stages a scene for the Play Store feature graphic and saves it.
+func _run_promo() -> void:
+	var tree := get_tree()
+	await tree.create_timer(0.5).timeout
+	Sfx.stop_music()
+	state = State.PROMO
+	_cam_left = 0.0
+	var vw := _view_w()
+	cam.position = Vector2(vw * 0.5, 360)
+	_next_decor_x = -200.0
+	for c in _decor_layer.get_children():
+		c.queue_free()
+	_rng.seed = 11
+	_spawn_decor_until(vw + 200.0)
+	var p := Vector2(vw * 0.73, 260)
+	puff.reset()
+	puff.position = p
+	puff.velocity = Vector2(300, -200)
+	puff.scale = Vector2.ONE * 1.9
+	_test_vine(p + Vector2(-150, 120), p + Vector2(110, 175))
+	for i in 6:
+		var t := i / 5.0
+		_coin(Vector2(p.x + 110 + t * 300, 330 - sin(t * PI * 0.5) * 150))
+	for e in entities:
+		if e.kind == Entity.Kind.COIN:
+			e.sprite.stop()
+			e.sprite.frame = 0
+	_critter(Vector2(p.x - 330, 170))
+	ui.show_promo()
+	await tree.create_timer(1.2).timeout
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(_promo_dir.path_join("feature_raw.png"))
+	img.resize(1024, 500, Image.INTERPOLATE_LANCZOS)
+	img.save_png(_promo_dir.path_join("feature-graphic-1024x500.png"))
+	print("promo saved ", img.get_size())
 	tree.quit()

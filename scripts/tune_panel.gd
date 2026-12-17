@@ -3,7 +3,9 @@ extends CanvasLayer
 
 signal toggled(open: bool)
 
-const ENABLED := true  # Set to false before a public release.
+## Available in debug builds (running from Godot) or when launched with `-- --tune`.
+## Hidden in release exports such as the Play Store build.
+var _enabled := false
 
 var _panel: PanelContainer
 var _sliders: Dictionary = {}
@@ -13,6 +15,7 @@ var _font: Font
 
 
 func _ready() -> void:
+	_enabled = OS.is_debug_build() or OS.get_cmdline_user_args().has("--tune")
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_font = load("res://assets/font/KenneyFutureNarrow.ttf")
@@ -125,7 +128,7 @@ func set_open(open: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not ENABLED:
+	if not _enabled:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F1:
 		set_open(not _panel.visible)

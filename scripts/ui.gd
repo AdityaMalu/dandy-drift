@@ -340,3 +340,27 @@ func _process(delta: float) -> void:
 
 func is_pause_open() -> bool:
 	return _pause.visible
+
+
+## Store-art mode: just the title and tagline on the left, no buttons.
+func show_promo() -> void:
+	_menu.visible = false
+	_hud.visible = false
+	_pause.visible = false
+	_over.visible = false
+	var root := _screen()
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	col.offset_left = 70
+	col.offset_top = -170
+	root.add_child(col)
+	var title := _label("DANDY\nDRIFT", 150, Color(1.0, 0.97, 0.82), 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.add_theme_color_override("font_outline_color", Color(0.2, 0.42, 0.14))
+	title.add_theme_constant_override("line_spacing", -18)
+	col.add_child(title)
+	var tag := _label("Draw vines. Bounce. Drift!", 40, Color.WHITE, 10)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	col.add_child(tag)
