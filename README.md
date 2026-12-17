@@ -1,0 +1,64 @@
+# Dandy Drift
+
+A free, open-source **draw-to-bounce** endless drifter made with [Godot 4.8](https://godotengine.org).
+Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying across a sunny village.
+
+![Gameplay](docs/screenshot-play.png)
+
+## Play it
+- **Windows:** download `DandyDrift.exe` from the [Releases](../../releases) page and double-click it. It's a single file and needs no install.
+  Windows SmartScreen may warn because the file isn't code-signed. Click *More info → Run anyway*.
+- **Android / iOS:** coming soon.
+- **From source:** install Godot 4.8, open `project.godot`, and press **F5**.
+
+## How to play
+- **Drag** (mouse or finger) to draw a vine. Dandy bounces off it once, then the vine snaps.
+- **Tap** to drop a short flat vine.
+- Bounces are true reflections: tilt a vine down-right to launch forward, or up-right (top-right to bottom-left) to send Dandy backward.
+- The screen scrolls on its own. Its **left edge is a bouncy wall** that knocks Dandy back to the right at the same speed it hit.
+- Touch the ground and Dandy gets *planted* and the run ends. Flying critters and spike balls *pop* Dandy.
+- **Score** = metres travelled + 5 × coins.
+- **Esc** or the **II** button pauses the game.
+
+### Power-ups
+| Icon | Name | Effect |
+|---|---|---|
+| Wings | **Gust** | 4.5 s of fast golden flight, invincible |
+| Bubble | **Bubble Shield** | Survives one ground touch or critter hit |
+| Star | **Magnet** | Pulls in nearby coins for 9 s |
+
+## Tuning panel (F1)
+Press **F1** in game to open sliders for gravity, bounce strength, bounciness, scroll speeds, wind, wall bounciness, vine length and camera follow point.
+The game pauses while the panel is open. Values save to `user://tuning.cfg`. **Copy values** puts them on the clipboard.
+Turn the panel off for a release with `ENABLED := false` in `scripts/tune_panel.gd`.
+
+## Building
+1. Install Godot 4.8 and its export templates (*Editor → Manage Export Templates*).
+2. `export_presets.cfg` includes a **Windows Desktop** preset. It points at a custom template path on the original developer's machine: clear *Custom Template* in the export dialog to use your installed templates.
+3. Export from the editor, or from the command line:
+   ```bash
+   godot --headless --path . --export-release "Windows Desktop" build/windows/DandyDrift.exe
+   ```
+
+## Project layout
+- `scripts/game.gd`: game flow, physics, camera, spawning, scoring
+- `scripts/puff.gd`: the hero, drawn procedurally
+- `scripts/vine.gd`: player-drawn vines
+- `scripts/entity.gd`: coins, critters, spikes and power-ups
+- `scripts/backdrop.gd`: sky, sun, clouds and parallax hills
+- `scripts/decor.gd`: cottages, fences, bushes
+- `scripts/ui.gd`: menus and HUD
+- `scripts/tune.gd`, `scripts/tune_panel.gd`: feel values and the F1 panel
+- `scripts/save.gd`, `scripts/sfx.gd`: autoloads for saving and audio
+- `tools/make_icon.gd`: renders the app icon
+- `assets/`: CC0 art and audio (see [CREDITS.md](CREDITS.md))
+
+## Testing
+- `godot --path . -- --autoshot=<folder>` runs a bot through every screen and saves screenshots to the folder.
+- `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
+
+## License
+- **Code:** [MIT](LICENSE).
+- **Art, audio and fonts:** CC0 / public domain, by Kenney and OpenGameArt contributors. See [CREDITS.md](CREDITS.md).
+
+Contributions are welcome. Open an issue or a pull request.

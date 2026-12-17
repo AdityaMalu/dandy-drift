@@ -1,0 +1,142 @@
+extends Node2D
+## A springy vine the player draws. The puff bounces off it once, then it snaps.
+
+const HALF_W := 7.0
+const MIN_LEN := 24.0
+
+var a := Vector2.ZERO
+var b := Vector2.ZERO
+var collidable := false
+var snapped := false
+
+var _sag := 0.0
+var _sag_v := 0.0
+var _sag_n := Vector2.DOWN
+
+
+func setup(p: Vector2) -> void:
+	a = p
+	b = p
+	queue_redraw()
+
+
+func set_end(p: Vector2, max_len: float) -> void:
+	var d := p - a
+	if d.length() > max_len:
+		d = d.normalized() * max_len
+	b = a + d
+	collidable = not snapped and d.length() >= MIN_LEN
+	queue_redraw()
+
+
+## Turns a tap into a short flat vine centred on the tap point.
+func make_tap_platform(width: float) -> void:
+	var c := a
+	a = c - Vector2(width * 0.5, 0)
+	b = c + Vector2(width * 0.5, 0)
+	collidable = true
+	queue_redraw()
+
+
+func length() -> float:
+	return a.distance_to(b)
+
+
+func closest_point(p: Vector2) -> Vector2:
+	return Geometry2D.get_closest_point_to_segment(p, a, b)
+
+
+## Returns the contact normal (pointing toward the puff) or ZERO when not touching.
+func contact_normal(p: Vector2, r: float) -> Vector2:
+	if not collidable:
+		return Vector2.ZERO
+	var c := closest_point(p)
+	var d := p - c
+	var dist := d.length()
+	if dist > r + HALF_W:
+		return Vector2.ZERO
+	if dist < 0.001:
+		var n := (b - a).orthogonal().normalized()
+		if n.y > 0.0:
+			n = -n
+		return n
+	return d / dist
+
+
+func snap(normal: Vector2) -> void:
+	collidable = false
+	snapped = true
+	_sag_n = -normal
+	_sag_v = 650.0
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(self, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(queue_free)
+
+
+func fade() -> void:
+	collidable = false
+	snapped = true
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(queue_free)
+
+
+func _process(delta: float) -> void:
+	if absf(_sag) > 0.01 or absf(_sag_v) > 0.01:
+		_sag_v += (-320.0 * _sag - 7.0 * _sag_v) * delta
+		_sag += _sag_v * delta
+		queue_redraw()
+
+
+func _point(t: float) -> Vector2:
+	return a.lerp(b, t) + _sag_n * _sag * sin(t * PI)
+
+
+func _draw() -> void:
+	var dark := Color(0.16, 0.34, 0.1)
+	var mid := Color(0.36, 0.7, 0.22)
+	var light := Color(0.62, 0.9, 0.4)
+	if a.distance_to(b) < 2.0:
+		draw_circle(a, HALF_W, mid)
+		return
+	var pts := PackedVector2Array()
+	for i in 17:
+		pts.append(_point(i / 16.0))
+	var dir := (b - a).normalized()
+	var perp := dir.orthogonal()
+	if perp.y > 0.0:
+		perp = -perp
+	draw_polyline(pts, dark, HALF_W * 2.0 + 4.0, true)
+	draw_circle(pts[0], HALF_W + 2.0, dark)
+	draw_circle(pts[pts.size() - 1], HALF_W + 2.0, dark)
+	draw_polyline(pts, mid, HALF_W * 2.0 - 1.0, true)
+	var hl := PackedVector2Array()
+	for p in pts:
+		hl.append(p + perp * 3.0)
+	draw_polyline(hl, light, 2.5, true)
+	draw_circle(pts[0], HALF_W - 0.5, mid)
+	draw_circle(pts[pts.size() - 1], HALF_W - 0.5, mid)
+
+	# Little leaves along the vine.
+	var count := int(length() / 42.0)
+	for j in count:
+		var t := (j + 0.5) / float(count)
+		var side := 1.0 if j % 2 == 0 else -1.0
+		var base := _point(t) + perp * side * HALF_W * 0.6
+		var leaf_dir := (perp * side + dir * 0.6).normalized()
+		_draw_leaf(base, leaf_dir, 13.0, dark, mid)
+
+
+func _draw_leaf(base: Vector2, dir: Vector2, size: float, edge: Color, fill: Color) -> void:
+	var side := dir.orthogonal()
+	var poly := PackedVector2Array()
+	for i in 9:
+		var t := i / 8.0
+		poly.append(base + dir * size * t + side * sin(t * PI) * size * 0.38)
+	for i in range(7, 0, -1):
+		var t := i / 8.0
+		poly.append(base + dir * size * t - side * sin(t * PI) * size * 0.38)
+	draw_colored_polygon(poly, fill.lightened(0.15))
+	draw_polyline(poly, edge, 1.2, true)
+	draw_line(base, base + dir * size * 0.85, edge, 1.0, true)

@@ -1,0 +1,46 @@
+; Engine configuration file.
+; Dandy Drift - a draw-to-bounce endless drifter.
+
+config_version=5
+
+[application]
+
+config/name="Dandy Drift"
+config/description="Draw vines to bounce a dandelion puff across the meadow."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+boot_splash/bg_color=Color(0.37, 0.72, 0.93, 1)
+boot_splash/image="res://icon_512.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
+config/icon="res://icon.png"
+config/windows_native_icon="res://icon.ico"
+config/version="1.0.0"
+
+[autoload]
+
+Save="*res://scripts/save.gd"
+Sfx="*res://scripts/sfx.gd"
+Tune="*res://scripts/tune.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.37, 0.72, 0.93, 1)

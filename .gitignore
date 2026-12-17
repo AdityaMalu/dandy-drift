@@ -1,0 +1,17 @@
+# Godot 4 cache and editor data
+.godot/
+*.tmp
+# Builds and export outputs
+/build/
+/export/
+*.exe
+*.apk
+*.aab
+*.pck
+*.zip
+# Android build template (generated)
+/android/
+# OS clutter
+Thumbs.db
+desktop.ini
+.DS_Store

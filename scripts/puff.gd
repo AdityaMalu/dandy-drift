@@ -1,0 +1,153 @@
+extends Node2D
+## The hero: a fluffy dandelion puff ("Dandy"), drawn procedurally.
+
+const RADIUS := 24.0
+const FILAMENTS := 26
+
+var velocity := Vector2.ZERO
+var shield := false
+var gust_time := 0.0
+var magnet_time := 0.0
+var alive := true
+
+var _lens := PackedFloat32Array()
+var _spin := 0.0
+var _t := 0.0
+var _squash := 0.0
+var _squash_dir := Vector2.UP
+var _bubble: Sprite2D
+var _trail: CPUParticles2D
+var _gust_fx: CPUParticles2D
+var _magnet_ring := 0.0
+
+
+func _ready() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 2024
+	_lens.resize(FILAMENTS)
+	for i in FILAMENTS:
+		_lens[i] = r.randf_range(0.8, 1.0)
+
+	_trail = _make_particles(load("res://assets/fx/circle_05.png"), 18, 1.4)
+	_trail.scale_amount_min = 0.025
+	_trail.scale_amount_max = 0.05
+	_trail.initial_velocity_min = 5.0
+	_trail.initial_velocity_max = 25.0
+	_trail.gravity = Vector2(0, -12)
+	_trail.color = Color(1, 1, 1, 0.75)
+	add_child(_trail)
+
+	_gust_fx = _make_particles(load("res://assets/fx/star_06.png"), 40, 0.7)
+	_gust_fx.scale_amount_min = 0.04
+	_gust_fx.scale_amount_max = 0.09
+	_gust_fx.initial_velocity_min = 20.0
+	_gust_fx.initial_velocity_max = 80.0
+	_gust_fx.color = Color(1.0, 0.85, 0.3, 0.95)
+	_gust_fx.emitting = false
+	add_child(_gust_fx)
+
+	_bubble = Sprite2D.new()
+	_bubble.texture = load("res://assets/items/bubble.png")
+	_bubble.scale = Vector2.ONE * 0.4
+	_bubble.modulate = Color(1, 1, 1, 0.8)
+	_bubble.visible = false
+	add_child(_bubble)
+
+
+func _make_particles(tex: Texture2D, amount: int, life: float) -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.texture = tex
+	p.amount = amount
+	p.lifetime = life
+	p.local_coords = false
+	p.spread = 180.0
+	p.direction = Vector2(-1, 0)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 1))
+	ramp.set_color(1, Color(1, 1, 1, 0))
+	p.color_ramp = ramp
+	p.z_index = -1
+	return p
+
+
+func reset() -> void:
+	velocity = Vector2.ZERO
+	shield = false
+	gust_time = 0.0
+	magnet_time = 0.0
+	alive = true
+	visible = true
+	_squash = 0.0
+	scale = Vector2.ONE
+	rotation = 0.0
+	_trail.emitting = true
+
+
+func squash(normal: Vector2) -> void:
+	_squash = 0.38
+	_squash_dir = normal
+
+
+func hide_puff() -> void:
+	alive = false
+	visible = false
+	_trail.emitting = false
+	_gust_fx.emitting = false
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_spin += delta * (0.4 + velocity.length() * 0.0012)
+	_squash *= exp(-9.0 * delta)
+	_bubble.visible = shield
+	if shield:
+		_bubble.rotation += delta * 0.8
+		_bubble.scale = Vector2.ONE * (0.4 + sin(_t * 5.0) * 0.012)
+	_gust_fx.emitting = gust_time > 0.0 and alive
+	if magnet_time > 0.0:
+		magnet_time = maxf(magnet_time - delta, 0.0)
+		_magnet_ring = fmod(_magnet_ring + delta * 1.6, 1.0)
+	queue_redraw()
+
+
+func _draw() -> void:
+	# Magnet aura.
+	if magnet_time > 0.0:
+		var ring_r := lerpf(RADIUS * 1.6, RADIUS * 4.5, _magnet_ring)
+		draw_arc(Vector2.ZERO, ring_r, 0, TAU, 40, Color(1.0, 0.85, 0.25, 0.45 * (1.0 - _magnet_ring)), 3.0, true)
+
+	# Soft glow.
+	draw_circle(Vector2.ZERO, RADIUS * 1.55, Color(1, 1, 1, 0.14))
+	draw_circle(Vector2.ZERO, RADIUS * 1.15, Color(1, 1, 1, 0.12))
+
+	# Squash along the bounce normal.
+	var ang := _squash_dir.angle()
+	draw_set_transform(Vector2.ZERO, ang, Vector2(1.0 - _squash, 1.0 + _squash * 0.45))
+	var fluff_col := Color(1, 1, 1, 0.9)
+	if gust_time > 0.0:
+		fluff_col = Color(1.0, 0.95, 0.75, 0.95)
+	for i in FILAMENTS:
+		var a := TAU * float(i) / FILAMENTS + _spin * 0.12 + sin(_t * 2.6 + i) * 0.05 - ang
+		var dir := Vector2.from_angle(a)
+		var tip := dir * RADIUS * 1.25 * _lens[i]
+		draw_line(dir * 7.0, tip, Color(fluff_col, 0.7), 1.3, true)
+		for k in 5:
+			var fa := a + (k - 2) * 0.42
+			draw_line(tip, tip + Vector2.from_angle(fa) * 9.5 * _lens[i], Color(fluff_col, 0.8), 1.2, true)
+		draw_circle(tip, 1.8, fluff_col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# Seed core with a little face.
+	draw_circle(Vector2(0, 1.2), 11.8, Color(0.36, 0.22, 0.12))
+	draw_circle(Vector2.ZERO, 10.6, Color(0.66, 0.45, 0.25))
+	draw_circle(Vector2(-3.6, -4.2), 3.4, Color(0.84, 0.64, 0.42))
+	var blink := fmod(_t, 3.4) < 0.13
+	for sx in [-1.0, 1.0]:
+		var e := Vector2(3.8 * sx, 0.2)
+		if blink:
+			draw_line(e + Vector2(-1.8, 0), e + Vector2(1.8, 0), Color(0.12, 0.07, 0.05), 1.4, true)
+		else:
+			draw_circle(e, 2.2, Color(0.12, 0.07, 0.05))
+			draw_circle(e + Vector2(-0.7, -0.8), 0.75, Color.WHITE)
+		draw_circle(Vector2(6.6 * sx, 3.8), 1.9, Color(1.0, 0.5, 0.55, 0.65))
+	draw_arc(Vector2(0, 3.2), 2.1, 0.25, PI - 0.25, 8, Color(0.12, 0.07, 0.05), 1.2, true)
