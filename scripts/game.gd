@@ -245,6 +245,22 @@ func _finish_run() -> void:
 	Sfx.play("new_best" if best else "game_over", -2.0)
 
 
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			# Android back button: pause during a run, otherwise go to menu / quit.
+			if state == State.PLAY:
+				ui.set_paused(not ui.is_pause_open())
+			elif state == State.OVER:
+				go_menu()
+			elif state == State.MENU:
+				get_tree().quit()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			# Switching apps or losing focus pauses an active run.
+			if state == State.PLAY and not ui.is_pause_open() and not _auto and not _test_mode:
+				ui.set_paused(true)
+
+
 # ---------------- per-frame ----------------
 
 func _physics_process(delta: float) -> void:
