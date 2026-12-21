@@ -19,6 +19,8 @@ const PARAMS := [
 	["wall_bounce", "Left wall bounciness", 0.3, 1.5, 0.05, 1.0],
 	["vine_max_len", "Max vine length", 80.0, 700.0, 10.0, 320.0],
 	["follow_x", "Camera follow point", 0.25, 0.7, 0.01, 0.42],
+	["ceiling_y", "Height limit (sky ceiling)", -1000.0, 300.0, 10.0, 40.0],
+	["ceiling_bounce", "Ceiling bounce-back", 0.0, 1.5, 0.05, 0.6],
 ]
 
 var values: Dictionary = {}

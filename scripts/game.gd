@@ -42,6 +42,35 @@ var _max_x := 0.0
 var _tune_panel: CanvasLayer
 var _test_mode := false
 var _promo_dir := ""
+var _ceiling_cue: Node2D
+
+
+## A soft wavy wind line that fades in as Dandy nears the height limit.
+class CeilingCue extends Node2D:
+	var y := 40.0
+	var left := 0.0
+	var width := 1280.0
+	var alpha := 0.0
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		if alpha <= 0.01:
+			return
+		var pts := PackedVector2Array()
+		var steps := 48
+		for i in steps + 1:
+			var x := left + width * i / steps
+			pts.append(Vector2(x, y + sin(x * 0.02 + _t * 3.0) * 5.0))
+		draw_polyline(pts, Color(1, 1, 1, 0.55 * alpha), 6.0, true)
+		draw_polyline(pts, Color(0.85, 0.95, 1.0, 0.9 * alpha), 2.0, true)
+		for i in 14:
+			var x := left + fmod(i * 97.0 + _t * 140.0, width)
+			var wy := y + 14.0 + sin(i * 1.7 + _t * 2.0) * 6.0
+			draw_line(Vector2(x, wy), Vector2(x + 26.0, wy), Color(1, 1, 1, 0.5 * alpha), 2.0, true)
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _dying_t := 0.0
@@ -80,6 +109,9 @@ func _ready() -> void:
 	_fx_layer = Node2D.new()
 	_fx_layer.z_index = 5
 	add_child(_fx_layer)
+	_ceiling_cue = CeilingCue.new()
+	_ceiling_cue.z_index = 4
+	add_child(_ceiling_cue)
 
 	puff = Puff.new()
 	puff.z_index = 3
@@ -156,6 +188,7 @@ func _reset_world() -> void:
 			c.queue_free()
 	vine = null
 	drawing = false
+	_ceiling_cue.alpha = 0.0
 	puff.reset()
 	puff.position = Vector2(0, 360)
 	_start_x = 0.0
@@ -223,6 +256,7 @@ func _die(title: String, plant: bool) -> void:
 	_burst(at, "res://assets/fx/circle_05.png", 34, Color(1, 1, 1, 0.95), 260.0, 1.6, 0.03, 0.07, Vector2(0, -30))
 	_burst(at, "res://assets/fx/star_04.png", 10, Color(1, 1, 0.85, 0.9), 200.0, 0.8, 0.05, 0.1, Vector2(0, 200))
 	puff.hide_puff()
+	_ceiling_cue.alpha = 0.0
 	if plant:
 		_plant_sprout(Vector2(at.x, GROUND_Y + 8))
 		Sfx.play("plant")
@@ -307,6 +341,7 @@ func _play_update(delta: float) -> void:
 	_meters = int((_max_x - _start_x) / PX_PER_M)
 	_base_speed = minf(Tune.v("start_speed") + _meters * Tune.v("speed_ramp"), maxf(Tune.v("top_speed"), Tune.v("start_speed")))
 	_update_camera(delta)
+	_update_ceiling_cue(delta)
 	_spawn_until(cam.position.x + _view_w() * 0.5 + 500.0)
 	_update_entities(delta)
 	_cleanup()
@@ -347,8 +382,19 @@ func _step_puff(dt: float) -> void:
 		if n != Vector2.ZERO and puff.velocity.dot(n) < 0.0:
 			_bounce(n)
 
-	if puff.position.y < -900.0:
-		puff.velocity.y = maxf(puff.velocity.y, 0.0)
+	# Sky ceiling: Dandy can't climb above the height limit (no skipping the
+	# hazards by flying over everything); it gets knocked back down.
+	var ceil_y := Tune.v("ceiling_y") + Puff.RADIUS
+	if puff.position.y < ceil_y:
+		puff.position.y = ceil_y
+		if puff.velocity.y < 0.0:
+			var vy_in: float = puff.velocity.y
+			puff.velocity.y = -vy_in * Tune.v("ceiling_bounce")
+			puff.squash(Vector2.DOWN)
+			_burst(puff.position + Vector2(0, -22), "res://assets/fx/circle_05.png", 8, Color(0.85, 0.95, 1.0, 0.9), 140.0, 0.6, 0.025, 0.05, Vector2(0, 60))
+			Sfx.play("knock", -6.0, 1.4)
+			if _test_mode:
+				print("CEILING y=", snappedf(puff.position.y, 1), " vy_in=", snappedf(vy_in, 1), " vy_out=", snappedf(puff.velocity.y, 1))
 
 	# Left screen edge: reflect the on-screen horizontal speed, same intensity.
 	var wall_x := _cam_left + Puff.RADIUS + WALL_PAD
@@ -409,8 +455,18 @@ func _update_camera(delta: float) -> void:
 	if puff.position.x - _cam_left > follow:
 		_cam_left = puff.position.x - follow
 	cam.position.x = _cam_left + _view_w() * 0.5
-	var target_y := minf(360.0, puff.position.y + 150.0)
+	# Follow Dandy upward only as far as the sky ceiling allows.
+	var target_y := clampf(puff.position.y + 150.0, Tune.v("ceiling_y") + 320.0, 360.0)
 	cam.position.y = lerpf(cam.position.y, target_y, 1.0 - exp(-4.0 * delta))
+
+
+func _update_ceiling_cue(delta: float) -> void:
+	var gap: float = puff.position.y - Puff.RADIUS - Tune.v("ceiling_y")
+	var target := clampf(1.0 - gap / 180.0, 0.0, 1.0) if state == State.PLAY else 0.0
+	_ceiling_cue.alpha = lerpf(_ceiling_cue.alpha, target, 1.0 - exp(-8.0 * delta))
+	_ceiling_cue.y = Tune.v("ceiling_y")
+	_ceiling_cue.left = _cam_left - 40.0
+	_ceiling_cue.width = _view_w() + 80.0
 
 
 # ---------------- input ----------------
@@ -788,6 +844,16 @@ func _run_physics_test() -> void:
 			print("  t=", snappedf(t, 0.01), " screen_x=", snappedf(puff.position.x - _cam_left, 1), " y=", snappedf(puff.position.y, 1), " vx=", snappedf(puff.velocity.x, 1))
 		if puff.position.y > 450.0 and puff.velocity.y > 0.0 and vine == null:
 			_test_vine(puff.position + Vector2(-150, 80), puff.position + Vector2(150, 80))
+	# Ceiling: launch Dandy straight up, hard.
+	puff.position = Vector2(_cam_left + 400.0, 300.0)
+	puff.velocity = Vector2(_base_speed, -1500.0)
+	var top := 9999.0
+	t = 0.0
+	while t < 1.0 and state == State.PLAY:
+		await tree.physics_frame
+		t += get_physics_process_delta_time()
+		top = minf(top, puff.position.y)
+	print("TEST ceiling: highest y=", snappedf(top, 1), " limit=", Tune.v("ceiling_y") + Puff.RADIUS, " cam_y=", snappedf(cam.position.y, 1))
 	print("TEST done state=", state)
 	tree.quit()
 

@@ -19,6 +19,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 - **Tap** to drop a short flat vine.
 - Bounces are true reflections: tilt a vine down-right to launch forward, or up-right (top-right to bottom-left) to send Dandy backward.
 - The screen scrolls on its own. Its **left edge is a bouncy wall** that knocks Dandy back to the right at the same speed it hit.
+- There is a **height limit**: a wavy wind line appears near the top of the screen, and Dandy gets knocked back down if it flies into it. No skipping the hazards by soaring over everything.
 - Touch the ground and Dandy gets *planted* and the run ends. Flying critters and spike balls *pop* Dandy.
 - **Score** = metres travelled + 5 × coins.
 - **Esc** or the **II** button pauses the game.
@@ -31,7 +32,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 | Star | **Magnet** | Pulls in nearby coins for 9 s |
 
 ## Tuning panel (F1)
-Press **F1** in game to open sliders for gravity, bounce strength, bounciness, scroll speeds, wind, wall bounciness, vine length and camera follow point.
+Press **F1** in game to open sliders for gravity, bounce strength, bounciness, scroll speeds, wind, wall bounciness, vine length, camera follow point, and the height limit and ceiling bounce.
 The game pauses while the panel is open. Values save to `user://tuning.cfg`. **Copy values** puts them on the clipboard.
 The panel works when running from Godot, or in a release build launched with `-- --tune`. Store builds hide it.
 
