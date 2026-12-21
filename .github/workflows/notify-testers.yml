@@ -1,0 +1,53 @@
+name: Email testers about a new release
+
+# When a release is published, email every tester a direct link to the new APK.
+# Email providers reject attachments over ~25 MB, so the email carries a download
+# link to the APK on the release instead of attaching it.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   SMTP_USERNAME   the sending address, e.g. yourname@gmail.com
+#   SMTP_PASSWORD   for Gmail: a 16-character App Password (not your normal password)
+#   TESTER_EMAILS   comma-separated tester addresses (kept secret, sent as BCC)
+# Optional repository variables (defaults: Gmail over SSL):
+#   SMTP_SERVER     default smtp.gmail.com
+#   SMTP_PORT       default 465
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to announce (empty = latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-testers
+  cancel-in-progress: false
+
+jobs:
+  email:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the notifier script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Send release email to testers
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          SMTP_SERVER: ${{ vars.SMTP_SERVER || 'smtp.gmail.com' }}
+          SMTP_PORT: ${{ vars.SMTP_PORT || '465' }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          TESTER_EMAILS: ${{ secrets.TESTER_EMAILS }}
+        run: python3 .github/scripts/notify_testers.py
