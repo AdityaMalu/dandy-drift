@@ -8,6 +8,10 @@ var a := Vector2.ZERO
 var b := Vector2.ZERO
 var collidable := false
 var snapped := false
+## Snowy Peaks: an icy vine that cracks a moment after it is drawn.
+var icy := false
+var _life := 0.0
+var _life_max := 0.0
 
 var _sag := 0.0
 var _sag_v := 0.0
@@ -36,6 +40,18 @@ func make_tap_platform(width: float) -> void:
 	b = c + Vector2(width * 0.5, 0)
 	collidable = true
 	queue_redraw()
+
+
+## Starts the crack timer: the vine breaks after sec seconds if not used.
+func start_life(sec: float) -> void:
+	_life = sec
+	_life_max = sec
+
+
+func cracking() -> float:
+	if _life_max <= 0.0:
+		return 0.0
+	return 1.0 - _life / _life_max
 
 
 func length() -> float:
@@ -83,6 +99,12 @@ func fade() -> void:
 
 
 func _process(delta: float) -> void:
+	if _life_max > 0.0 and not snapped:
+		_life -= delta
+		queue_redraw()
+		if _life <= 0.0:
+			_life_max = 0.0
+			fade()
 	if absf(_sag) > 0.01 or absf(_sag_v) > 0.01:
 		_sag_v += (-320.0 * _sag - 7.0 * _sag_v) * delta
 		_sag += _sag_v * delta
@@ -97,6 +119,10 @@ func _draw() -> void:
 	var dark := Color(0.16, 0.34, 0.1)
 	var mid := Color(0.36, 0.7, 0.22)
 	var light := Color(0.62, 0.9, 0.4)
+	if icy:
+		dark = Color(0.25, 0.45, 0.62)
+		mid = Color(0.62, 0.86, 0.98)
+		light = Color(0.92, 0.98, 1.0)
 	if a.distance_to(b) < 2.0:
 		draw_circle(a, HALF_W, mid)
 		return
@@ -118,6 +144,9 @@ func _draw() -> void:
 	draw_circle(pts[0], HALF_W - 0.5, mid)
 	draw_circle(pts[pts.size() - 1], HALF_W - 0.5, mid)
 
+	if icy:
+		_draw_cracks(pts, perp)
+		return
 	# Little leaves along the vine.
 	var count := int(length() / 42.0)
 	for j in count:
@@ -140,3 +169,24 @@ func _draw_leaf(base: Vector2, dir: Vector2, size: float, edge: Color, fill: Col
 	draw_colored_polygon(poly, fill.lightened(0.15))
 	draw_polyline(poly, edge, 1.2, true)
 	draw_line(base, base + dir * size * 0.85, edge, 1.0, true)
+
+
+## Frost crystals along an icy vine, and cracks that spread as it runs out of time.
+func _draw_cracks(pts: PackedVector2Array, perp: Vector2) -> void:
+	var dir := (b - a).normalized()
+	var count := int(length() / 38.0)
+	for j in count:
+		var t := (j + 0.5) / float(count)
+		var p := _point(t) + perp * HALF_W * 0.9
+		var s := 5.0 if j % 2 == 0 else 3.5
+		draw_line(p - dir * s, p + dir * s, Color(1, 1, 1, 0.9), 1.4, true)
+		draw_line(p - perp * s, p + perp * s, Color(1, 1, 1, 0.9), 1.4, true)
+	var c := cracking()
+	if c <= 0.25:
+		return
+	var n := int(c * 7.0)
+	for j in n:
+		var t := (j + 0.5) / 7.0
+		var p := _point(t)
+		var zig := PackedVector2Array([p + perp * HALF_W, p + perp * 2.0 + dir * 3.0, p - perp * 2.0 - dir * 2.0, p - perp * HALF_W + dir * 2.0])
+		draw_polyline(zig, Color(0.15, 0.3, 0.45, c), 1.6, true)

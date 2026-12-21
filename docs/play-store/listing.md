@@ -32,8 +32,16 @@ COLLECT AND POWER UP
 • Magnet: pull every nearby coin straight to you
 • Dodge the buzzing critters and spiky balls
 
-A COZY LITTLE WORLD
-Rolling green hills, cottages with striped awnings, drifting clouds and a smiling sun, with cheerful music to match.
+SPEND YOUR COINS
+• Upgrades: longer vines, longer power-ups and a coin bonus
+• Five Dandy skins: Classic, Golden, Blossom, Frost and Rainbow
+• Second Chance: spring back up once when you fall
+• Three new daily missions every day, with coin rewards
+
+THREE WORLDS TO EXPLORE
+• Sunny Meadow: rolling hills and cottages with striped awnings
+• Seaside Cliffs: sea breezes push you back and forth
+• Snowy Peaks: icy vines are extra bouncy, but they crack fast
 
 FAIR AND FRIENDLY
 • No ads

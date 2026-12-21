@@ -5,7 +5,7 @@ All third-party assets are **CC0 / public domain**. Credit is not required, but 
 | Assets | Author | Source | License |
 |---|---|---|---|
 | Jumper Pack (sky layers, sun, coins, power-ups, critters, bubble) | Kenney | https://kenney.nl/assets/jumper-pack | CC0 |
-| Platformer Art Deluxe + Buildings expansion (cottages, grass, fences, bushes, clouds) | Kenney | https://kenney.nl/assets/platformer-art-deluxe | CC0 |
+| Platformer Art Deluxe + Buildings, Ice and Request expansions (cottages, grass, sand, snow, sea, pines, igloos, beach umbrellas, flying fish) | Kenney | https://kenney.nl/assets/platformer-art-deluxe | CC0 |
 | UI Pack (buttons) + Kenney Future font | Kenney | https://kenney.nl/assets/ui-pack | CC0 |
 | Particle Pack (fluff, sparkles) | Kenney | https://kenney.nl/assets/particle-pack | CC0 |
 | Digital Audio, Interface Sounds, Impact Sounds, Music Jingles | Kenney | https://kenney.nl/assets | CC0 |

@@ -10,6 +10,7 @@ const Backdrop := preload("res://scripts/backdrop.gd")
 const Decor := preload("res://scripts/decor.gd")
 const GameUI := preload("res://scripts/ui.gd")
 const TunePanel := preload("res://scripts/tune_panel.gd")
+const Catalog := preload("res://scripts/catalog.gd")
 
 ## Feel values (gravity, bounce, speeds...) live in the Tune autoload (F1 panel).
 const GROUND_Y := 640.0
@@ -43,6 +44,41 @@ var _tune_panel: CanvasLayer
 var _test_mode := false
 var _promo_dir := ""
 var _ceiling_cue: Node2D
+var _backdrop: Node2D
+var _ground: Array = []           # [grass, dirt] sprites, retextured per world
+var _world_id := "meadow"
+var _world: Dictionary = Catalog.WORLDS["meadow"]
+var _bounces := 0
+var _powers := 0
+var _revived := false
+var _breeze := 0.0                # px/s^2 sideways push (Seaside Cliffs)
+var _breeze_goal := 0.0
+var _breeze_t := 0.0
+var _wind_fx: Node2D
+
+
+## Streaks of wind that drift across the screen while a sea breeze blows.
+class WindLines extends Node2D:
+	var strength := 0.0           # -1..1, sign is the direction
+	var left := 0.0
+	var width := 1280.0
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var a := absf(strength)
+		if a < 0.03:
+			return
+		var dir := signf(strength)
+		for i in 16:
+			var speed := 260.0 + (i % 5) * 70.0
+			var x := left + fposmod(i * 131.0 + dir * _t * speed, width)
+			var y := 90.0 + fmod(i * 67.0, 480.0) + sin(_t * 2.0 + i) * 10.0
+			var length := 40.0 + (i % 3) * 22.0
+			draw_line(Vector2(x, y), Vector2(x - dir * length, y), Color(1, 1, 1, 0.55 * a), 3.0, true)
 
 
 ## A soft wavy wind line that fades in as Dandy nears the height limit.
@@ -96,7 +132,8 @@ func _ready() -> void:
 		if a.begins_with("--promo="):
 			_promo_dir = a.substr(8)
 
-	add_child(Backdrop.new())
+	_backdrop = Backdrop.new()
+	add_child(_backdrop)
 	_decor_layer = Node2D.new()
 	_decor_layer.z_index = -6
 	add_child(_decor_layer)
@@ -112,6 +149,9 @@ func _ready() -> void:
 	_ceiling_cue = CeilingCue.new()
 	_ceiling_cue.z_index = 4
 	add_child(_ceiling_cue)
+	_wind_fx = WindLines.new()
+	_wind_fx.z_index = 4
+	add_child(_wind_fx)
 
 	puff = Puff.new()
 	puff.z_index = 3
@@ -127,11 +167,14 @@ func _ready() -> void:
 	ui.retry_pressed.connect(start_game)
 	ui.menu_pressed.connect(go_menu)
 	ui.pause_toggled.connect(_on_pause_toggled)
+	ui.world_browsed.connect(_on_world_browsed)
+	ui.skin_changed.connect(func(id: String) -> void: puff.set_skin(id))
 
 	_tune_panel = TunePanel.new()
 	add_child(_tune_panel)
 	_tune_panel.toggled.connect(_on_tune_toggled)
 
+	_apply_world(Save.world)
 	go_menu()
 	if _auto:
 		_run_autoshot()
@@ -161,6 +204,7 @@ func _build_ground() -> void:
 	grass.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	grass.position = Vector2(0, GROUND_Y - 4)
 	par.add_child(grass)
+	_ground.append(grass)
 	var dirt := Sprite2D.new()
 	dirt.texture = _t2d("res://assets/world/grassCenter.png")
 	dirt.centered = false
@@ -169,7 +213,38 @@ func _build_ground() -> void:
 	dirt.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	dirt.position = Vector2(0, GROUND_Y + 66)
 	par.add_child(dirt)
+	_ground.append(dirt)
 	add_child(par)
+
+
+# ---------------- worlds ----------------
+
+const GROUND_TEX := {
+	"meadow": ["res://assets/world/grassMid.png", "res://assets/world/grassCenter.png"],
+	"seaside": ["res://assets/worlds/seaside/sandMid.png", "res://assets/worlds/seaside/sandCenter.png"],
+	"snowy": ["res://assets/worlds/snowy/tundraMid.png", "res://assets/worlds/snowy/tundraCenter.png"],
+}
+
+
+## Switches the look and the rules (twists) to a world.
+func _apply_world(id: String) -> void:
+	if not Catalog.WORLDS.has(id):
+		id = "meadow"
+	_world_id = id
+	_world = Catalog.WORLDS[id]
+	_backdrop.set_world(id)
+	_ground[0].texture = _t2d(GROUND_TEX[id][0])
+	_ground[1].texture = _t2d(GROUND_TEX[id][1])
+
+
+func _on_world_browsed(id: String) -> void:
+	_apply_world(id)
+	if state == State.MENU:
+		_reset_world()
+
+
+func _ceiling_y() -> float:
+	return Tune.v("ceiling_y") + float(_world["ceiling_add"])
 
 
 # ---------------- game flow ----------------
@@ -190,7 +265,15 @@ func _reset_world() -> void:
 	drawing = false
 	_ceiling_cue.alpha = 0.0
 	puff.reset()
+	puff.set_skin(Save.skin)
 	puff.position = Vector2(0, 360)
+	_bounces = 0
+	_powers = 0
+	_revived = false
+	_breeze = 0.0
+	_breeze_goal = 0.0
+	_breeze_t = _rng.randf_range(3.0, 5.0)
+	_wind_fx.strength = 0.0
 	_start_x = 0.0
 	_coins = 0
 	_meters = 0
@@ -207,6 +290,7 @@ func _reset_world() -> void:
 
 func go_menu() -> void:
 	get_tree().paused = false
+	_apply_world(Save.world)
 	_reset_world()
 	state = State.MENU
 	ui.show_menu()
@@ -215,12 +299,14 @@ func go_menu() -> void:
 
 func start_game() -> void:
 	get_tree().paused = false
+	_apply_world(Save.world)
 	_reset_world()
 	state = State.PLAY
 	puff.position = Vector2(0, 430)
 	puff.velocity = Vector2(_base_speed, -560)
 	# A starter vine so the very first bounce teaches the idea.
 	vine = Vine.new()
+	vine.icy = _is_icy()
 	_vine_layer.add_child(vine)
 	vine.setup(Vector2(260, 585))
 	vine.set_end(Vector2(560, 600), 1000.0)
@@ -246,6 +332,8 @@ func _on_tune_toggled(open: bool) -> void:
 func _die(title: String, plant: bool) -> void:
 	if state != State.PLAY:
 		return
+	if _try_second_chance(plant):
+		return
 	state = State.DYING
 	_dying_t = 0.0
 	_death_title = title
@@ -264,6 +352,29 @@ func _die(title: String, plant: bool) -> void:
 		Sfx.play("pop")
 
 
+## Spends a Second Chance (if the player has one and hasn't used one this run)
+## and springs Dandy back up with a moment of invulnerability.
+func _try_second_chance(plant: bool) -> bool:
+	if _revived or not Save.use_second_chance():
+		return false
+	_revived = true
+	var at: Vector2 = puff.position
+	if plant:
+		_plant_sprout(Vector2(at.x, GROUND_Y + 8))
+	_burst(at, "res://assets/fx/magic_04.png", 16, Color(0.7, 1.0, 0.6), 260.0, 0.8, 0.05, 0.11, Vector2.ZERO)
+	puff.position = Vector2(maxf(at.x, _cam_left + 260.0), minf(at.y, GROUND_Y - 90.0))
+	puff.velocity = Vector2(_base_speed, -880.0)
+	puff.invuln_time = 2.2
+	puff.squash(Vector2.UP)
+	if vine != null and is_instance_valid(vine):
+		vine.fade()
+	vine = null
+	drawing = false
+	Sfx.play("power", -2.0)
+	ui.toast("SECOND CHANCE!")
+	return true
+
+
 func _plant_sprout(at: Vector2) -> void:
 	var s := Sprite2D.new()
 	s.texture = _t2d("res://assets/world/plant.png")
@@ -279,16 +390,18 @@ func _plant_sprout(at: Vector2) -> void:
 func _finish_run() -> void:
 	state = State.OVER
 	var score := _meters + _coins * COIN_POINTS
-	var best := Save.record_run(score, _meters, _coins)
-	ui.show_game_over(_death_title, score, _meters, _coins, best)
-	Sfx.play("new_best" if best else "game_over", -2.0)
+	var result := Save.record_run(score, {"coins": _coins, "meters": _meters, "bounces": _bounces, "powers": _powers})
+	ui.show_game_over(_death_title, score, _meters, _coins, result)
+	Sfx.play("new_best" if result["best"] or result["world_best"] else "game_over", -2.0)
 
 
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# Android back button: pause during a run, otherwise go to menu / quit.
-			if state == State.PLAY:
+			if ui.close_panels():
+				pass
+			elif state == State.PLAY:
 				ui.set_paused(not ui.is_pause_open())
 			elif state == State.OVER:
 				go_menu()
@@ -320,7 +433,7 @@ func _physics_process(delta: float) -> void:
 
 func _menu_update(delta: float) -> void:
 	puff.position.x += 70.0 * delta
-	puff.position.y = 330.0 + sin(_t * 1.8) * 22.0
+	puff.position.y = 300.0 + sin(_t * 1.8) * 18.0
 	puff.velocity = Vector2(70.0, cos(_t * 1.8) * 40.0)
 	cam.position.x = puff.position.x
 	cam.position.y = 360.0
@@ -342,6 +455,7 @@ func _play_update(delta: float) -> void:
 	_base_speed = minf(Tune.v("start_speed") + _meters * Tune.v("speed_ramp"), maxf(Tune.v("top_speed"), Tune.v("start_speed")))
 	_update_camera(delta)
 	_update_ceiling_cue(delta)
+	_update_breeze(delta)
 	_spawn_until(cam.position.x + _view_w() * 0.5 + 500.0)
 	_update_entities(delta)
 	_cleanup()
@@ -374,6 +488,7 @@ func _step_puff(dt: float) -> void:
 		v.y = minf(v.y + Tune.v("gravity") * dt, Tune.v("max_fall"))
 		# A gentle breeze slowly eases Dandy back toward the scroll speed.
 		v.x = lerpf(v.x, _base_speed, 1.0 - exp(-Tune.v("wind") * dt))
+		v.x += _breeze * dt
 	puff.velocity = v
 	puff.position += v * dt
 
@@ -384,7 +499,7 @@ func _step_puff(dt: float) -> void:
 
 	# Sky ceiling: Dandy can't climb above the height limit (no skipping the
 	# hazards by flying over everything); it gets knocked back down.
-	var ceil_y := Tune.v("ceiling_y") + Puff.RADIUS
+	var ceil_y := _ceiling_y() + Puff.RADIUS
 	if puff.position.y < ceil_y:
 		puff.position.y = ceil_y
 		if puff.velocity.y < 0.0:
@@ -410,7 +525,11 @@ func _step_puff(dt: float) -> void:
 				print("WALL screen_vx_in=", snappedf(rel, 0.1), " screen_vx_out=", snappedf(puff.velocity.x - _base_speed, 0.1))
 
 	if puff.position.y + Puff.RADIUS * 0.5 >= GROUND_Y + 8.0:
-		if puff.gust_time > 0.0:
+		if puff.invuln_time > 0.0:
+			puff.position.y = GROUND_Y - 20.0
+			puff.velocity.y = -880.0
+			puff.squash(Vector2.UP)
+		elif puff.gust_time > 0.0:
 			puff.position.y = GROUND_Y - 20.0
 		elif puff.shield:
 			puff.shield = false
@@ -429,7 +548,7 @@ func _bounce(n: Vector2) -> void:
 	var v_in: Vector2 = puff.velocity
 	var v := v_in - (1.0 + Tune.v("restitution")) * v_in.dot(n) * n
 	var out := v.dot(n)
-	var bmin := Tune.v("bounce_min")
+	var bmin := Tune.v("bounce_min") * float(_world["bounce_mul"])
 	if out < bmin:
 		v += n * (bmin - out)
 	var cap := Tune.v("max_speed")
@@ -445,6 +564,7 @@ func _bounce(n: Vector2) -> void:
 	vine.snap(n)
 	vine = null
 	drawing = false
+	_bounces += 1
 	ui.show_hint(false)
 	Sfx.play("bounce", -3.0)
 
@@ -456,17 +576,43 @@ func _update_camera(delta: float) -> void:
 		_cam_left = puff.position.x - follow
 	cam.position.x = _cam_left + _view_w() * 0.5
 	# Follow Dandy upward only as far as the sky ceiling allows.
-	var target_y := clampf(puff.position.y + 150.0, Tune.v("ceiling_y") + 320.0, 360.0)
+	var target_y := clampf(puff.position.y + 150.0, minf(_ceiling_y() + 320.0, 360.0), 360.0)
 	cam.position.y = lerpf(cam.position.y, target_y, 1.0 - exp(-4.0 * delta))
 
 
 func _update_ceiling_cue(delta: float) -> void:
-	var gap: float = puff.position.y - Puff.RADIUS - Tune.v("ceiling_y")
+	var gap: float = puff.position.y - Puff.RADIUS - _ceiling_y()
 	var target := clampf(1.0 - gap / 180.0, 0.0, 1.0) if state == State.PLAY else 0.0
 	_ceiling_cue.alpha = lerpf(_ceiling_cue.alpha, target, 1.0 - exp(-8.0 * delta))
-	_ceiling_cue.y = Tune.v("ceiling_y")
+	_ceiling_cue.y = _ceiling_y()
 	_ceiling_cue.left = _cam_left - 40.0
 	_ceiling_cue.width = _view_w() + 80.0
+
+
+## Seaside Cliffs: every few seconds a sea breeze blows forward or back.
+func _update_breeze(delta: float) -> void:
+	if not _world["breeze"]:
+		return
+	_breeze_t -= delta
+	if _breeze_t <= 0.0:
+		if _breeze_goal == 0.0:
+			_breeze_goal = (1.0 if _rng.randf() < 0.5 else -1.0) * _rng.randf_range(120.0, 180.0)
+			_breeze_t = _rng.randf_range(2.5, 4.0)
+		else:
+			_breeze_goal = 0.0
+			_breeze_t = _rng.randf_range(3.5, 6.0)
+	_breeze = lerpf(_breeze, _breeze_goal, 1.0 - exp(-2.5 * delta))
+	_wind_fx.strength = clampf(_breeze / 200.0, -1.0, 1.0)
+	_wind_fx.left = _cam_left - 40.0
+	_wind_fx.width = _view_w() + 80.0
+	if absf(_breeze) > 40.0:
+		ui.set_breeze("BREEZE  >>>" if _breeze > 0.0 else "<<<  BREEZE")
+	else:
+		ui.set_breeze("")
+
+
+func _is_icy() -> bool:
+	return float(_world["vine_life"]) > 0.0
 
 
 # ---------------- input ----------------
@@ -487,6 +633,7 @@ func _begin_vine(p: Vector2) -> void:
 	if vine != null and is_instance_valid(vine):
 		vine.fade()
 	vine = Vine.new()
+	vine.icy = _is_icy()
 	_vine_layer.add_child(vine)
 	vine.setup(p)
 	drawing = true
@@ -495,7 +642,7 @@ func _begin_vine(p: Vector2) -> void:
 
 func _drag_vine(p: Vector2) -> void:
 	if vine != null and is_instance_valid(vine) and drawing:
-		vine.set_end(p, Tune.v("vine_max_len"))
+		vine.set_end(p, Tune.v("vine_max_len") + Save.vine_bonus())
 
 
 func _end_vine() -> void:
@@ -504,6 +651,8 @@ func _end_vine() -> void:
 	drawing = false
 	if vine != null and is_instance_valid(vine) and vine.length() < Vine.MIN_LEN:
 		vine.make_tap_platform(TAP_VINE_WIDTH)
+	if vine != null and is_instance_valid(vine) and _is_icy():
+		vine.start_life(float(_world["vine_life"]))
 
 
 # ---------------- spawning ----------------
@@ -516,11 +665,7 @@ func _spawn_until(limit_x: float) -> void:
 
 func _spawn_decor_until(limit_x: float) -> void:
 	while _next_decor_x < limit_x:
-		var res: Array
-		if _rng.randf() < 0.32:
-			res = Decor.house(_rng)
-		else:
-			res = Decor.prop(_rng)
+		var res: Array = Decor.piece(_rng, _world_id)
 		var node: Node2D = res[0]
 		node.position = Vector2(_next_decor_x, GROUND_Y + 12.0)
 		_decor_layer.add_child(node)
@@ -611,7 +756,17 @@ func _critter(pos: Vector2) -> void:
 	e.bob = _rng.randf_range(20.0, 60.0)
 	var spr := AnimatedSprite2D.new()
 	var frames := SpriteFrames.new()
-	if _rng.randf() < 0.6:
+	if _world_id == "seaside" and _rng.randf() < 0.65:
+		# Flying fish leap out of the sea.
+		frames.set_animation_speed("default", 6.0)
+		if _rng.randf() < 0.5:
+			frames.add_frame("default", _t2d("res://assets/worlds/seaside/fishSwim1.png"))
+			frames.add_frame("default", _t2d("res://assets/worlds/seaside/fishSwim2.png"))
+		else:
+			frames.add_frame("default", _t2d("res://assets/worlds/seaside/fishPink.png"))
+			frames.add_frame("default", _t2d("res://assets/worlds/seaside/fishPink_swim.png"))
+		spr.scale = Vector2.ONE * 0.8
+	elif _rng.randf() < 0.6:
 		frames.set_animation_speed("default", 12.0)
 		for i in [1, 2, 3, 4, 5, 4, 3, 2]:
 			frames.add_frame("default", _t2d("res://assets/critters/wingMan%d.png" % i))
@@ -676,6 +831,8 @@ func _update_entities(delta: float) -> void:
 					_collect_coin(e)
 			Entity.Kind.CRITTER, Entity.Kind.SPIKE:
 				if d < Puff.RADIUS * 0.75 + e.radius:
+					if puff.invuln_time > 0.0:
+						continue
 					if puff.gust_time > 0.0 or puff.shield:
 						if puff.gust_time <= 0.0:
 							puff.shield = false
@@ -703,15 +860,16 @@ func _collect_coin(e: Node2D) -> void:
 
 
 func _apply_power(kind: String) -> void:
+	_powers += 1
 	match kind:
 		"gust":
-			puff.gust_time = 4.5
+			puff.gust_time = 4.5 * Save.power_mul()
 			Sfx.play("gust", -3.0)
 		"shield":
 			puff.shield = true
 			Sfx.play("power", -3.0)
 		"magnet":
-			puff.magnet_time = 9.0
+			puff.magnet_time = 9.0 * Save.power_mul()
 			Sfx.play("power", -3.0)
 
 
@@ -783,6 +941,57 @@ func _run_autoshot() -> void:
 	var tree := get_tree()
 	await tree.create_timer(1.5).timeout
 	await _shot("01_menu")
+	# Shop: upgrades, skins, boosts (the test save starts with --coins=N).
+	ui.open_shop()
+	await tree.create_timer(0.4).timeout
+	await _shot("01b_shop_upgrades")
+	Save.buy_upgrade("vine_len")
+	Save.buy_upgrade("vine_len")
+	Save.buy_upgrade("power_time")
+	Save.buy_upgrade("coin_bonus")
+	ui._set_tab("upgrades")
+	await tree.create_timer(0.3).timeout
+	await _shot("01c_shop_upgrades_bought")
+	Save.buy_skin("golden")
+	puff.set_skin(Save.skin)
+	ui._set_tab("skins")
+	await tree.create_timer(0.4).timeout
+	await _shot("01d_shop_skins")
+	Save.buy_second_chance()
+	ui._set_tab("boosts")
+	await tree.create_timer(0.3).timeout
+	await _shot("01e_shop_boosts")
+	ui.close_panels()
+	ui.open_missions()
+	await tree.create_timer(0.3).timeout
+	await _shot("01f_missions")
+	ui.close_panels()
+	# Worlds: preview a locked world, unlock it, play it.
+	ui._browse(1)
+	await tree.create_timer(0.8).timeout
+	await _shot("01g_menu_seaside_locked")
+	ui._on_play()
+	await tree.create_timer(0.5).timeout
+	await _shot("01h_menu_seaside_unlocked")
+	start_game()
+	await tree.create_timer(3.0).timeout
+	_breeze_goal = -200.0
+	_breeze_t = 4.0
+	await tree.create_timer(1.6).timeout
+	await _shot("02a_seaside_breeze")
+	print("BREEZE breeze=", snappedf(_breeze, 1), " screen_x=", snappedf(puff.position.x - _cam_left, 1))
+	go_menu()
+	ui._browse(1)
+	ui._on_play()
+	await tree.create_timer(0.8).timeout
+	await _shot("01i_menu_snowy")
+	start_game()
+	await tree.create_timer(5.0).timeout
+	await _shot("02b_snowy_play")
+	go_menu()
+	ui._browse(1)
+	await tree.create_timer(0.5).timeout
+	# The original meadow run.
 	start_game()
 	await tree.create_timer(1.2).timeout
 	await _shot("02_start")
@@ -804,14 +1013,24 @@ func _run_autoshot() -> void:
 	await tree.create_timer(0.4).timeout
 	await _shot("06b_tuning")
 	_tune_panel.set_open(false)
+	# Let Dandy fall: the Second Chance revives it once, then the run ends.
 	_bot = false
 	puff.shield = false
+	Save.buy_second_chance()
 	var waited := 0.0
+	while not _revived and waited < 8.0:
+		await tree.create_timer(0.05).timeout
+		waited += 0.05
+	await tree.create_timer(0.3).timeout
+	await _shot("07a_second_chance")
+	print("SECOND CHANCE revived=", _revived, " left=", Save.second_chances, " state=", state)
+	waited = 0.0
 	while state != State.OVER and waited < 12.0:
 		await tree.create_timer(0.25).timeout
 		waited += 0.25
 	await tree.create_timer(0.6).timeout
 	await _shot("07_over")
+	print("SAVE coins=", Save.total_coins, " missions=", Save.missions)
 	tree.quit()
 
 

@@ -1,9 +1,27 @@
 extends RefCounted
-## Builds ground decoration: cottages, fences, bushes, flowers.
+## Builds ground decoration per world: cottages and fences in the meadow,
+## umbrellas and beach huts by the sea, pines and igloos in the snow.
 
 const T := 70.0
 const H := "res://assets/houses/"
 const W := "res://assets/world/"
+const SEA := "res://assets/worlds/seaside/"
+const SNOW := "res://assets/worlds/snowy/"
+
+
+## Returns [node, width] for the next piece of scenery in a world.
+static func piece(rng: RandomNumberGenerator, world: String) -> Array:
+	match world:
+		"seaside":
+			return house(rng, true) if rng.randf() < 0.14 else beach_prop(rng)
+		"snowy":
+			var r := rng.randf()
+			if r < 0.18:
+				return igloo(rng)
+			if r < 0.45:
+				return pine(rng)
+			return snow_prop(rng)
+	return house(rng) if rng.randf() < 0.32 else prop(rng)
 
 
 static func _tile(root: Node2D, path: String, col: float, row: float) -> Sprite2D:
@@ -16,12 +34,18 @@ static func _tile(root: Node2D, path: String, col: float, row: float) -> Sprite2
 
 
 ## Returns [node, width]. The node's origin is the bottom-left corner, on the ground.
-static func house(rng: RandomNumberGenerator) -> Array:
+static func house(rng: RandomNumberGenerator, hut := false) -> Array:
 	var root := Node2D.new()
 	var wall: String = ["Beige", "Gray", "Dark"][rng.randi() % 3]
 	var roof: String = ["Red", "Yellow", "Grey"][rng.randi() % 3]
 	var w := rng.randi_range(2, 4)
 	var h := rng.randi_range(2, 3)
+	if hut:
+		# Small beach huts: light walls, bright roofs.
+		wall = "Beige"
+		roof = ["Red", "Yellow"][rng.randi() % 2]
+		w = rng.randi_range(2, 3)
+		h = 2
 	for row in h:
 		for col in w:
 			var vert := "Bottom" if row == 0 else ("Top" if row == h - 1 else "Mid")
@@ -90,5 +114,90 @@ static func prop(rng: RandomNumberGenerator) -> Array:
 		root.add_child(tuft)
 		width = tuft.texture.get_width() * 0.5
 	var s := rng.randf_range(0.75, 0.95)
+	root.scale = Vector2.ONE * s
+	return [root, width * s]
+
+
+static func beach_prop(rng: RandomNumberGenerator) -> Array:
+	var root := Node2D.new()
+	var roll := rng.randf()
+	var width := T
+	if roll < 0.35:
+		var u := _tile(root, SEA + ("umbrellaOpen.png" if rng.randf() < 0.75 else "umbrellaClosed.png"), 0, 0)
+		u.modulate = [Color.WHITE, Color(0.7, 0.85, 1.0), Color(1.0, 0.9, 0.5)][rng.randi() % 3]
+		root.scale = Vector2.ONE * rng.randf_range(1.2, 1.5)
+		return [root, width * root.scale.x]
+	elif roll < 0.55:
+		_tile(root, SEA + ("flagBlue.png" if rng.randf() < 0.5 else "flagYellow.png"), 0, 0)
+	elif roll < 0.75:
+		_tile(root, W + "rock.png", 0, 0)
+	elif roll < 0.9:
+		var n := rng.randi_range(2, 4)
+		for i in n:
+			_tile(root, W + "fenceBroken.png" if rng.randf() < 0.3 else W + "fence.png", i, 0)
+		width = n * T
+	else:
+		var tuft := _tile(root, W + "bush.png", 0, 0)
+		tuft.modulate = Color(0.85, 0.9, 0.6)
+	var s := rng.randf_range(0.75, 0.95)
+	root.scale = Vector2.ONE * s
+	return [root, width * s]
+
+
+static func pine(rng: RandomNumberGenerator) -> Array:
+	var root := Node2D.new()
+	if rng.randf() < 0.4:
+		_tile(root, SNOW + ("pineSapling.png" if rng.randf() < 0.5 else "pineSaplingAlt.png"), 0, 0)
+		var s0 := rng.randf_range(1.0, 1.4)
+		root.scale = Vector2.ONE * s0
+		return [root, T * s0]
+	# A tall pine: trunk, snowy branch tiers, a snowy tip.
+	var tiers := rng.randi_range(2, 4)
+	_tile(root, SNOW + "treeTrunkBottom.png", 0.5, 0)
+	_tile(root, SNOW + "treeTrunk.png", 0.5, 1)
+	for r in tiers:
+		_tile(root, SNOW + "treeBranchesSnowLeft.png", 0, 1 + r)
+		_tile(root, SNOW + "treeBranchesSnowRight.png", 1, 1 + r)
+	_tile(root, SNOW + "treeTopSnow.png", 0.5, 1 + tiers)
+	var s := rng.randf_range(0.7, 0.85)
+	root.scale = Vector2.ONE * s
+	return [root, 2.0 * T * s]
+
+
+static func igloo(rng: RandomNumberGenerator) -> Array:
+	var root := Node2D.new()
+	_tile(root, SNOW + "igloo.png", 0, 0)
+	_tile(root, SNOW + "iglooDoor.png", 1, 0)
+	_tile(root, SNOW + "igloo.png", 2, 0)
+	_tile(root, SNOW + "iglooRoofLeft.png", 0, 1)
+	_tile(root, SNOW + "iglooRoof.png", 1, 1)
+	_tile(root, SNOW + "iglooRoofRight.png", 2, 1)
+	var s := rng.randf_range(0.75, 0.9)
+	root.scale = Vector2.ONE * s
+	return [root, 3.0 * T * s]
+
+
+static func snow_prop(rng: RandomNumberGenerator) -> Array:
+	var root := Node2D.new()
+	var roll := rng.randf()
+	var width := T
+	if roll < 0.2:
+		_tile(root, SNOW + "caneRed.png", 0, 0)
+		_tile(root, SNOW + "caneRedTop.png", 0, 1)
+	elif roll < 0.45:
+		_tile(root, SNOW + ("snowBallBig.png" if rng.randf() < 0.5 else "snowBall.png"), 0, 0)
+	elif roll < 0.65:
+		_tile(root, SNOW + "snowHill.png", 0, 0)
+	elif roll < 0.8:
+		_tile(root, SNOW + "rock.png", 0, 0)
+	elif roll < 0.9:
+		_tile(root, SNOW + "deadTree.png", 0, 0)
+	else:
+		var n := rng.randi_range(2, 4)
+		for i in n:
+			var f := _tile(root, W + "fence.png", i, 0)
+			f.modulate = Color(0.9, 0.95, 1.0)
+		width = n * T
+	var s := rng.randf_range(0.8, 1.0)
 	root.scale = Vector2.ONE * s
 	return [root, width * s]

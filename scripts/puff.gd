@@ -1,6 +1,7 @@
 extends Node2D
 ## The hero: a fluffy dandelion puff ("Dandy"), drawn procedurally.
 
+const Catalog := preload("res://scripts/catalog.gd")
 const RADIUS := 24.0
 const FILAMENTS := 26
 
@@ -9,6 +10,10 @@ var shield := false
 var gust_time := 0.0
 var magnet_time := 0.0
 var alive := true
+## Shop previews: no particle trail, no physics.
+var preview := false
+## Second chance: brief invulnerability, shown as a flicker.
+var invuln_time := 0.0
 
 var _lens := PackedFloat32Array()
 var _spin := 0.0
@@ -19,6 +24,7 @@ var _bubble: Sprite2D
 var _trail: CPUParticles2D
 var _gust_fx: CPUParticles2D
 var _magnet_ring := 0.0
+var _skin: Dictionary = Catalog.SKINS["classic"]
 
 
 func _ready() -> void:
@@ -34,7 +40,8 @@ func _ready() -> void:
 	_trail.initial_velocity_min = 5.0
 	_trail.initial_velocity_max = 25.0
 	_trail.gravity = Vector2(0, -12)
-	_trail.color = Color(1, 1, 1, 0.75)
+	_trail.color = _skin["trail"]
+	_trail.emitting = not preview
 	add_child(_trail)
 
 	_gust_fx = _make_particles(load("res://assets/fx/star_06.png"), 40, 0.7)
@@ -52,6 +59,19 @@ func _ready() -> void:
 	_bubble.modulate = Color(1, 1, 1, 0.8)
 	_bubble.visible = false
 	add_child(_bubble)
+
+
+func set_skin(id: String) -> void:
+	_skin = Catalog.SKINS.get(id, Catalog.SKINS["classic"])
+	if _trail != null:
+		_trail.color = _skin["trail"]
+	queue_redraw()
+
+
+func _fluff_color(i: int) -> Color:
+	if _skin.get("rainbow", false):
+		return Color.from_hsv(fmod(float(i) / FILAMENTS + _t * 0.12, 1.0), 0.42, 1.0)
+	return _skin["fluff"]
 
 
 func _make_particles(tex: Texture2D, amount: int, life: float) -> CPUParticles2D:
@@ -75,12 +95,14 @@ func reset() -> void:
 	shield = false
 	gust_time = 0.0
 	magnet_time = 0.0
+	invuln_time = 0.0
 	alive = true
 	visible = true
 	_squash = 0.0
 	scale = Vector2.ONE
 	rotation = 0.0
-	_trail.emitting = true
+	modulate = Color.WHITE
+	_trail.emitting = not preview
 
 
 func squash(normal: Vector2) -> void:
@@ -107,6 +129,9 @@ func _process(delta: float) -> void:
 	if magnet_time > 0.0:
 		magnet_time = maxf(magnet_time - delta, 0.0)
 		_magnet_ring = fmod(_magnet_ring + delta * 1.6, 1.0)
+	if invuln_time > 0.0:
+		invuln_time = maxf(invuln_time - delta, 0.0)
+		modulate.a = 0.45 + 0.55 * absf(sin(_t * 18.0)) if invuln_time > 0.0 else 1.0
 	queue_redraw()
 
 
@@ -123,10 +148,10 @@ func _draw() -> void:
 	# Squash along the bounce normal.
 	var ang := _squash_dir.angle()
 	draw_set_transform(Vector2.ZERO, ang, Vector2(1.0 - _squash, 1.0 + _squash * 0.45))
-	var fluff_col := Color(1, 1, 1, 0.9)
-	if gust_time > 0.0:
-		fluff_col = Color(1.0, 0.95, 0.75, 0.95)
 	for i in FILAMENTS:
+		var fluff_col := Color(_fluff_color(i), 0.9)
+		if gust_time > 0.0:
+			fluff_col = fluff_col.lerp(Color(1.0, 0.95, 0.75, 0.95), 0.6)
 		var a := TAU * float(i) / FILAMENTS + _spin * 0.12 + sin(_t * 2.6 + i) * 0.05 - ang
 		var dir := Vector2.from_angle(a)
 		var tip := dir * RADIUS * 1.25 * _lens[i]
@@ -138,9 +163,10 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# Seed core with a little face.
-	draw_circle(Vector2(0, 1.2), 11.8, Color(0.36, 0.22, 0.12))
-	draw_circle(Vector2.ZERO, 10.6, Color(0.66, 0.45, 0.25))
-	draw_circle(Vector2(-3.6, -4.2), 3.4, Color(0.84, 0.64, 0.42))
+	var core: Color = _skin["core"]
+	draw_circle(Vector2(0, 1.2), 11.8, core.darkened(0.45))
+	draw_circle(Vector2.ZERO, 10.6, core)
+	draw_circle(Vector2(-3.6, -4.2), 3.4, core.lightened(0.35))
 	var blink := fmod(_t, 3.4) < 0.13
 	for sx in [-1.0, 1.0]:
 		var e := Vector2(3.8 * sx, 0.2)

@@ -1,9 +1,22 @@
 extends Node2D
-## Sky gradient, sun, drifting clouds and parallax hills.
+## Sky gradient, sun, drifting clouds and parallax hills, styled per world.
 
 const BG := "res://assets/bg/"
+const SEA := "res://assets/worlds/seaside/"
 
+## Per-world look: sky top/bottom, hill tints (far, near), sun tint.
+const LOOKS := {
+	"meadow": {"sky": ["4aa8e6", "d4f1ff"], "far": Color(0.72, 0.9, 0.66), "near": Color(0.5, 0.79, 0.43), "sun": Color(1, 1, 1)},
+	"seaside": {"sky": ["2fa6dd", "ffe9c9"], "far": Color(0.86, 0.78, 0.6), "near": Color(0.3, 0.72, 0.78), "sun": Color(1, 0.96, 0.9)},
+	"snowy": {"sky": ["86b3d9", "eef6fb"], "far": Color(0.86, 0.93, 1.0), "near": Color(0.96, 0.98, 1.0), "sun": Color(1, 1, 1, 0.75)},
+}
+
+var world := "meadow"
 var _sun: Node2D
+var _sky_layer: CanvasLayer
+var _sky: TextureRect
+var _snow_layer: CanvasLayer
+var _layers: Array = []
 var _t := 0.0
 
 
@@ -32,35 +45,53 @@ class Sun extends Node2D:
 
 func _ready() -> void:
 	z_index = -20
+	_sky_layer = CanvasLayer.new()
+	_sky_layer.layer = -10
+	add_child(_sky_layer)
+	_sky = TextureRect.new()
+	_sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sky.stretch_mode = TextureRect.STRETCH_SCALE
+	_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sky_layer.add_child(_sky)
+	_sun = Sun.new()
+	_sky_layer.add_child(_sun)
+	set_world(world)
 
-	var sky_layer := CanvasLayer.new()
-	sky_layer.layer = -10
-	add_child(sky_layer)
+
+func set_world(id: String) -> void:
+	world = id if LOOKS.has(id) else "meadow"
+	var look: Dictionary = LOOKS[world]
+	for n in _layers:
+		n.queue_free()
+	_layers.clear()
+
 	var g := Gradient.new()
-	g.set_color(0, Color("4aa8e6"))
-	g.set_color(1, Color("d4f1ff"))
+	g.set_color(0, Color(look["sky"][0]))
+	g.set_color(1, Color(look["sky"][1]))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.fill_from = Vector2(0, 0)
 	gt.fill_to = Vector2(0, 1)
 	gt.width = 8
 	gt.height = 256
-	var sky := TextureRect.new()
-	sky.texture = gt
-	sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sky.stretch_mode = TextureRect.STRETCH_SCALE
-	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sky_layer.add_child(sky)
-
-	_sun = Sun.new()
-	sky_layer.add_child(_sun)
+	_sky.texture = gt
+	_sun.modulate = look["sun"]
 
 	# Far clouds band, distant hills, near hills (Kenney silhouettes, tinted).
 	_add_layer(BG + "bg_layer2.png", Color(1, 1, 1, 0.75), Vector2(0.05, 0.25), 0.62, 300.0, 680.0)
-	_add_layer(BG + "bg_layer3.png", Color(0.72, 0.9, 0.66), Vector2(0.14, 0.5), 0.62, 430.0, 1290.0)
-	_add_layer(BG + "bg_layer4.png", Color(0.5, 0.79, 0.43), Vector2(0.28, 0.75), 0.58, 505.0, 1290.0)
+	match world:
+		"seaside":
+			_add_layer(BG + "bg_layer3.png", look["far"], Vector2(0.14, 0.5), 0.62, 470.0, 1290.0)
+			_add_sea()
+		"snowy":
+			_add_layer(BG + "bg_layer3.png", look["far"], Vector2(0.14, 0.5), 0.7, 400.0, 1290.0)
+			_add_layer(BG + "bg_layer4.png", look["near"], Vector2(0.28, 0.75), 0.58, 505.0, 1290.0)
+		_:
+			_add_layer(BG + "bg_layer3.png", look["far"], Vector2(0.14, 0.5), 0.62, 430.0, 1290.0)
+			_add_layer(BG + "bg_layer4.png", look["near"], Vector2(0.28, 0.75), 0.58, 505.0, 1290.0)
 	_add_clouds()
+	_set_snow(world == "snowy")
 
 
 ## Places a 2048px silhouette so that its crest (at crest_px in the texture) sits at screen y = crest_y.
@@ -78,6 +109,36 @@ func _add_layer(path: String, tint: Color, scroll: Vector2, s: float, crest_y: f
 	spr.position = Vector2(0, crest_y - crest_px * s)
 	par.add_child(spr)
 	add_child(par)
+	_layers.append(par)
+
+
+## A strip of sea between the far cliffs and the beach.
+func _add_sea() -> void:
+	var par := Parallax2D.new()
+	par.scroll_scale = Vector2(0.45, 1.0)
+	par.repeat_size = Vector2(1400, 0)
+	par.repeat_times = 3
+	par.autoscroll = Vector2(-18, 0)
+	var top := Sprite2D.new()
+	top.texture = load(SEA + "liquidWaterTop_mid.png")
+	top.centered = false
+	top.region_enabled = true
+	top.region_rect = Rect2(0, 0, 1400, 70)
+	top.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	top.position = Vector2(0, 500)
+	top.modulate = Color(0.85, 0.95, 1.0)
+	par.add_child(top)
+	var deep := Sprite2D.new()
+	deep.texture = load(SEA + "liquidWater.png")
+	deep.centered = false
+	deep.region_enabled = true
+	deep.region_rect = Rect2(0, 0, 1400, 140)
+	deep.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	deep.position = Vector2(0, 570)
+	deep.modulate = Color(0.85, 0.95, 1.0)
+	par.add_child(deep)
+	add_child(par)
+	_layers.append(par)
 
 
 func _add_clouds() -> void:
@@ -96,9 +157,43 @@ func _add_clouds() -> void:
 		c.modulate = Color(1, 1, 1, 0.92)
 		par.add_child(c)
 	add_child(par)
+	_layers.append(par)
+
+
+## Gentle snowfall in screen space, above the world but below the HUD.
+func _set_snow(on: bool) -> void:
+	if _snow_layer != null:
+		_snow_layer.queue_free()
+		_snow_layer = null
+	if not on:
+		return
+	_snow_layer = CanvasLayer.new()
+	_snow_layer.layer = 1
+	add_child(_snow_layer)
+	var p := CPUParticles2D.new()
+	p.texture = load("res://assets/fx/circle_05.png")
+	p.amount = 90
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(1100, 10)
+	p.position = Vector2(900, -20)
+	p.direction = Vector2(-0.6, 1)
+	p.spread = 20.0
+	p.initial_velocity_min = 50.0
+	p.initial_velocity_max = 110.0
+	p.gravity = Vector2(-10, 12)
+	p.scale_amount_min = 0.012
+	p.scale_amount_max = 0.03
+	p.color = Color(1, 1, 1, 0.85)
+	_snow_layer.add_child(p)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	var vw := get_viewport_rect().size.x
 	_sun.position = Vector2(vw - 240.0, 120.0)
+	if _snow_layer != null:
+		var p: CPUParticles2D = _snow_layer.get_child(0)
+		p.position.x = vw * 0.5 + 250.0
+		p.emission_rect_extents.x = vw * 0.5 + 300.0

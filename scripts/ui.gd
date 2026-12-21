@@ -1,12 +1,20 @@
 extends CanvasLayer
-## Menus and HUD, built with the Kenney UI pack and Kenney Future font.
+## Menus, shop, missions and HUD, built with the Kenney UI pack and Kenney Future font.
+
+const Catalog := preload("res://scripts/catalog.gd")
+const Puff := preload("res://scripts/puff.gd")
+const Vine := preload("res://scripts/vine.gd")
 
 signal play_pressed
 signal retry_pressed
 signal menu_pressed
 signal pause_toggled(paused: bool)
+## The menu's world picker moved: preview that world's look (owned or not).
+signal world_browsed(id: String)
+signal skin_changed(id: String)
 
 const UI := "res://assets/ui/"
+const INK := Color(0.2, 0.26, 0.33)
 
 var _font: Font
 var _theme: Theme
@@ -14,17 +22,34 @@ var _menu: Control
 var _hud: Control
 var _pause: Control
 var _over: Control
+var _shop: Control
+var _missions: Control
 var _hint: Label
 var _dist_label: Label
 var _coin_label: Label
 var _power_label: Label
+var _breeze_label: Label
 var _menu_best: Label
-var _menu_coins: Label
 var _mute_btn: Button
 var _over_title: Label
 var _over_score: Label
 var _over_stats: Label
 var _over_best: Label
+var _over_extra: Label
+var _coin_badge: Control
+var _coin_badge_label: Label
+var _toast: Label
+var _toast_tw: Tween
+var _world_idx := 0
+var _world_name: Label
+var _world_sub: Label
+var _play_btn: Button
+var _shop_tab := "upgrades"
+var _shop_cards: HBoxContainer
+var _shop_note: Label
+var _tab_btns := {}
+var _missions_list: VBoxContainer
+var _missions_btn: Button
 var _t := 0.0
 
 
@@ -37,6 +62,11 @@ func _ready() -> void:
 	_build_hud()
 	_build_pause()
 	_build_over()
+	_build_shop()
+	_build_missions()
+	_build_coin_badge()
+	_build_toast()
+	Save.coins_changed.connect(func(_c: int) -> void: _update_coins())
 
 
 # ---------- theme helpers ----------
@@ -56,6 +86,20 @@ func _box(tex_name: String, modulate := Color.WHITE) -> StyleBoxTexture:
 	return sb
 
 
+func _flat(color: Color, radius := 18, border := Color.TRANSPARENT, border_bottom := 0, pad := 18) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.set_corner_radius_all(radius)
+	sb.border_color = border
+	sb.border_width_bottom = border_bottom
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad * 0.7
+	sb.content_margin_bottom = pad * 0.7
+	sb.anti_aliasing = true
+	return sb
+
+
 func _make_theme() -> Theme:
 	var th := Theme.new()
 	th.default_font = _font
@@ -63,12 +107,16 @@ func _make_theme() -> Theme:
 	th.set_stylebox("normal", "Button", _box("button_rectangle_depth_gloss.png"))
 	th.set_stylebox("hover", "Button", _box("button_rectangle_depth_gloss.png", Color(1.12, 1.12, 1.12)))
 	th.set_stylebox("pressed", "Button", _box("button_rectangle_depth_gloss.png", Color(0.82, 0.82, 0.82)))
+	th.set_stylebox("disabled", "Button", _box("button_rectangle_grey.png"))
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	th.set_color("font_color", "Button", Color.WHITE)
 	th.set_color("font_hover_color", "Button", Color.WHITE)
 	th.set_color("font_pressed_color", "Button", Color(0.9, 0.95, 0.9))
+	th.set_color("font_disabled_color", "Button", Color(1, 1, 1, 0.85))
 	th.set_color("font_outline_color", "Button", Color(0.1, 0.3, 0.1))
 	th.set_constant("outline_size", "Button", 8)
+	th.set_constant("icon_max_width", "Button", 30)
+	th.set_constant("h_separation", "Button", 8)
 	th.set_font_size("font_size", "Button", 34)
 	th.set_color("font_outline_color", "Label", Color(0.12, 0.25, 0.38))
 	th.set_constant("outline_size", "Label", 10)
@@ -87,16 +135,58 @@ func _label(text: String, size: int, color := Color.WHITE, outline := 10) -> Lab
 	return l
 
 
+## Dark text without an outline, for the white cards.
+func _ink(text: String, size: int, color := INK) -> Label:
+	return _label(text, size, color, 0)
+
+
 func _button(text: String, tex := "button_rectangle_depth_gloss.png", min_size := Vector2(320, 86)) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.theme = _theme
 	b.custom_minimum_size = min_size
 	if tex != "button_rectangle_depth_gloss.png":
-		b.add_theme_stylebox_override("normal", _box(tex))
-		b.add_theme_stylebox_override("hover", _box(tex, Color(1.12, 1.12, 1.12)))
-		b.add_theme_stylebox_override("pressed", _box(tex, Color(0.82, 0.82, 0.82)))
+		_restyle(b, tex)
 	b.pressed.connect(func() -> void: Sfx.play("click"))
+	return b
+
+
+func _restyle(b: Button, tex: String) -> void:
+	b.add_theme_stylebox_override("normal", _box(tex))
+	b.add_theme_stylebox_override("hover", _box(tex, Color(1.12, 1.12, 1.12)))
+	b.add_theme_stylebox_override("pressed", _box(tex, Color(0.82, 0.82, 0.82)))
+
+
+func _small_box(tex: String, modulate := Color.WHITE) -> StyleBoxTexture:
+	var sb := _box(tex, modulate)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	return sb
+
+
+func _icon_button(tex: String, icon_tex: String, flip := false) -> Button:
+	var b := _button("", tex, Vector2(84, 84))
+	b.add_theme_stylebox_override("normal", _small_box(tex))
+	b.add_theme_stylebox_override("hover", _small_box(tex, Color(1.12, 1.12, 1.12)))
+	b.add_theme_stylebox_override("pressed", _small_box(tex, Color(0.82, 0.82, 0.82)))
+	var ic := TextureRect.new()
+	var img: Image = (load(UI + icon_tex) as Texture2D).get_image()
+	if flip:
+		img.flip_x()
+	ic.texture = ImageTexture.create_from_image(img)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ic.offset_bottom = -5
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(ic)
+	return b
+
+
+func _coin_button(text: String, price: int, tex := "button_rectangle_yellow.png", min_size := Vector2(200, 70)) -> Button:
+	var b := _button(text if price < 0 else "%s%d" % [text, price], tex, min_size)
+	b.add_theme_font_size_override("font_size", 28)
+	if price >= 0:
+		b.icon = load(UI + "coin_gold.png")
 	return b
 
 
@@ -129,34 +219,80 @@ func _centered_column(parent: Control, sep := 18) -> VBoxContainer:
 	return v
 
 
+func _row(sep := 20) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", sep)
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+func _spacer(h: float) -> Control:
+	var s := Control.new()
+	s.custom_minimum_size = Vector2(0, h)
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return s
+
+
 # ---------- screens ----------
 
 func _build_menu() -> void:
 	_menu = _screen()
-	var col := _centered_column(_menu, 14)
-	var title := _label("DANDY DRIFT", 104, Color(1.0, 0.97, 0.82), 18)
+	var col := _centered_column(_menu, 12)
+	var title := _label("DANDY DRIFT", 96, Color(1.0, 0.97, 0.82), 18)
 	title.add_theme_color_override("font_outline_color", Color(0.2, 0.42, 0.14))
 	col.add_child(title)
-	col.add_child(_label("Draw vines. Bounce the puff. Drift forever!", 28, Color.WHITE, 8))
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 150)
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(spacer)
-	var play := _button("PLAY", "button_rectangle_depth_gloss.png", Vector2(360, 96))
-	play.add_theme_font_size_override("font_size", 44)
-	play.pressed.connect(func() -> void: play_pressed.emit())
+	col.add_child(_label("Draw vines. Bounce the puff. Drift forever!", 26, Color.WHITE, 8))
+	col.add_child(_spacer(118))
+
+	# World picker: < [ name / tagline ] >
+	var picker := _row(16)
+	var prev := _icon_button("button_round_depth_gloss.png", "icon_play_light.png", true)
+	prev.pressed.connect(func() -> void: _browse(-1))
+	picker.add_child(prev)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0.88), 22, Color(0.7, 0.8, 0.88), 6, 16))
+	card.custom_minimum_size = Vector2(560, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 2)
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_name = _ink("", 36, Color(0.18, 0.4, 0.2))
+	cv.add_child(_world_name)
+	_world_sub = _ink("", 21)
+	cv.add_child(_world_sub)
+	card.add_child(cv)
+	picker.add_child(card)
+	var next := _icon_button("button_round_depth_gloss.png", "icon_play_light.png")
+	next.pressed.connect(func() -> void: _browse(1))
+	picker.add_child(next)
+	col.add_child(picker)
+
+	_play_btn = _button("PLAY", "button_rectangle_depth_gloss.png", Vector2(380, 92))
+	_play_btn.add_theme_font_size_override("font_size", 42)
+	_play_btn.pressed.connect(_on_play)
 	var pc := CenterContainer.new()
-	pc.add_child(play)
+	pc.add_child(_play_btn)
 	col.add_child(pc)
-	_menu_best = _label("", 28, Color(1, 0.95, 0.7), 8)
-	col.add_child(_menu_best)
-	_menu_coins = _label("", 24, Color.WHITE, 7)
-	col.add_child(_menu_coins)
+
+	var row := _row(22)
+	var shop := _button("SHOP", "button_rectangle_yellow.png", Vector2(250, 74))
+	shop.add_theme_font_size_override("font_size", 30)
+	shop.pressed.connect(open_shop)
+	row.add_child(shop)
+	_missions_btn = _button("MISSIONS", "button_rectangle_blue.png", Vector2(250, 74))
+	_missions_btn.add_theme_font_size_override("font_size", 30)
+	_missions_btn.pressed.connect(open_missions)
+	row.add_child(_missions_btn)
+	col.add_child(row)
+
+	_menu_best = _label("", 24, Color(1, 0.95, 0.7), 8)
+	_menu_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_menu_best.position = Vector2(30, 92)
+	_menu.add_child(_menu_best)
 
 	_mute_btn = _button("", "button_round_depth_gloss.png", Vector2(84, 84))
 	_mute_btn.add_theme_font_size_override("font_size", 22)
-	_mute_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_mute_btn.position = Vector2(-110, 24)
 	_mute_btn.pressed.connect(_toggle_mute)
 	_menu.add_child(_mute_btn)
 	_mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -165,6 +301,37 @@ func _build_menu() -> void:
 	_mute_btn.offset_top = 24
 	_mute_btn.offset_bottom = 112
 	_update_mute_text()
+
+
+func _build_coin_badge() -> void:
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", _flat(Color(0.05, 0.15, 0.25, 0.55), 30, Color.TRANSPARENT, 0, 14))
+	badge.position = Vector2(24, 24)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r := _row(10)
+	var icon := TextureRect.new()
+	icon.texture = load(UI + "coin_gold.png")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(40, 40)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_child(icon)
+	_coin_badge_label = _label("0", 32, Color(1, 0.92, 0.5), 8)
+	r.add_child(_coin_badge_label)
+	badge.add_child(r)
+	add_child(badge)
+	_coin_badge = badge
+	_update_coins()
+
+
+func _build_toast() -> void:
+	_toast = _label("", 44, Color(1, 0.95, 0.6), 12)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.offset_top = 232
+	_toast.offset_left = -600
+	_toast.offset_right = 600
+	_toast.modulate.a = 0.0
+	add_child(_toast)
 
 
 func _build_hud() -> void:
@@ -194,6 +361,13 @@ func _build_hud() -> void:
 	_power_label.offset_right = 300
 	_hud.add_child(_power_label)
 
+	_breeze_label = _label("", 28, Color(0.85, 0.97, 1.0), 8)
+	_breeze_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_breeze_label.offset_top = 130
+	_breeze_label.offset_left = -300
+	_breeze_label.offset_right = 300
+	_hud.add_child(_breeze_label)
+
 	var pause_btn := _button("II", "button_square_depth_gloss.png", Vector2(76, 76))
 	pause_btn.add_theme_font_size_override("font_size", 30)
 	pause_btn.add_theme_stylebox_override("normal", _small_box("button_square_depth_gloss.png"))
@@ -216,13 +390,6 @@ func _build_hud() -> void:
 	_hud.add_child(_hint)
 
 
-func _small_box(tex: String, modulate := Color.WHITE) -> StyleBoxTexture:
-	var sb := _box(tex, modulate)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
-	return sb
-
-
 func _build_pause() -> void:
 	_pause = _screen()
 	_dim(_pause)
@@ -242,28 +409,375 @@ func _build_pause() -> void:
 func _build_over() -> void:
 	_over = _screen()
 	_dim(_over, 0.35)
-	var col := _centered_column(_over, 12)
-	_over_title = _label("", 66, Color(1.0, 0.97, 0.82), 14)
+	var col := _centered_column(_over, 8)
+	_over_title = _label("", 62, Color(1.0, 0.97, 0.82), 14)
 	col.add_child(_over_title)
-	_over_score = _label("", 92, Color(1, 0.92, 0.45), 16)
+	_over_score = _label("", 88, Color(1, 0.92, 0.45), 16)
 	col.add_child(_over_score)
 	_over_stats = _label("", 30, Color.WHITE, 8)
 	col.add_child(_over_stats)
-	_over_best = _label("", 34, Color(1, 0.6, 0.35), 9)
+	_over_best = _label("", 32, Color(1, 0.6, 0.35), 9)
 	col.add_child(_over_best)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 26)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_over_extra = _label("", 24, Color(0.85, 1.0, 0.8), 7)
+	col.add_child(_over_extra)
+	var row := _row(26)
 	var retry := _button("RETRY")
 	retry.pressed.connect(func() -> void: retry_pressed.emit())
 	row.add_child(retry)
 	var menu := _button("MENU", "button_rectangle_blue.png")
 	menu.pressed.connect(func() -> void: menu_pressed.emit())
 	row.add_child(menu)
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 14)
-	col.add_child(spacer)
+	col.add_child(_spacer(10))
 	col.add_child(row)
+
+
+func _build_shop() -> void:
+	_shop = _screen()
+	_dim(_shop, 0.55)
+	var col := _centered_column(_shop, 18)
+	col.add_child(_label("SHOP", 72, Color(1.0, 0.97, 0.82), 14))
+	var tabs := _row(14)
+	for id in ["upgrades", "skins", "boosts"]:
+		var b := _button(id.to_upper(), "button_rectangle_blue.png", Vector2(230, 66))
+		b.add_theme_font_size_override("font_size", 26)
+		b.pressed.connect(func() -> void: _set_tab(id))
+		tabs.add_child(b)
+		_tab_btns[id] = b
+	col.add_child(tabs)
+	_shop_cards = _row(18)
+	_shop_cards.custom_minimum_size = Vector2(0, 360)
+	col.add_child(_shop_cards)
+	_shop_note = _label("", 22, Color.WHITE, 6)
+	col.add_child(_shop_note)
+	var back := _button("BACK", "button_rectangle_red.png", Vector2(240, 70))
+	back.add_theme_font_size_override("font_size", 28)
+	back.pressed.connect(close_panels)
+	var bc := CenterContainer.new()
+	bc.add_child(back)
+	col.add_child(bc)
+	_shop.visible = false
+
+
+func _build_missions() -> void:
+	_missions = _screen()
+	_dim(_missions, 0.55)
+	var col := _centered_column(_missions, 18)
+	col.add_child(_label("DAILY MISSIONS", 64, Color(1.0, 0.97, 0.82), 14))
+	col.add_child(_label("Finish them for coins. New missions every day!", 24, Color.WHITE, 6))
+	_missions_list = VBoxContainer.new()
+	_missions_list.add_theme_constant_override("separation", 14)
+	_missions_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_missions_list)
+	var back := _button("BACK", "button_rectangle_red.png", Vector2(240, 70))
+	back.add_theme_font_size_override("font_size", 28)
+	back.pressed.connect(close_panels)
+	var bc := CenterContainer.new()
+	bc.add_child(back)
+	col.add_child(bc)
+	_missions.visible = false
+
+
+# ---------- world picker ----------
+
+func _current_world() -> String:
+	return Catalog.WORLD_ORDER[_world_idx]
+
+
+func _browse(step: int) -> void:
+	_world_idx = posmod(_world_idx + step, Catalog.WORLD_ORDER.size())
+	var id := _current_world()
+	Save.select_world(id)
+	_refresh_picker()
+	world_browsed.emit(id)
+
+
+func _refresh_picker() -> void:
+	var id := _current_world()
+	var w: Dictionary = Catalog.WORLDS[id]
+	_world_name.text = str(w["name"]).to_upper()
+	if Save.owns_world(id):
+		var best := int(Save.world_best.get(id, 0))
+		_world_sub.text = str(w["tagline"]) + ("\nBest here: %d m" % best if best > 0 else "\nNo best here yet. Go drift!")
+		_play_btn.text = "PLAY"
+		_play_btn.icon = null
+		_play_btn.remove_theme_stylebox_override("normal")
+		_play_btn.remove_theme_stylebox_override("hover")
+		_play_btn.remove_theme_stylebox_override("pressed")
+		_play_btn.add_theme_font_size_override("font_size", 42)
+	else:
+		_world_sub.text = str(w["tagline"]) + "\nLocked: unlock it with coins"
+		_play_btn.text = "UNLOCK  %d" % int(w["cost"])
+		_play_btn.icon = load(UI + "coin_gold.png")
+		_restyle(_play_btn, "button_rectangle_yellow.png")
+		_play_btn.add_theme_font_size_override("font_size", 34)
+
+
+func _on_play() -> void:
+	var id := _current_world()
+	if Save.owns_world(id):
+		play_pressed.emit()
+		return
+	var cost := int(Catalog.WORLDS[id]["cost"])
+	if Save.buy_world(id):
+		Sfx.play("new_best", -2.0)
+		toast("%s unlocked!" % Catalog.WORLDS[id]["name"])
+		_refresh_picker()
+		world_browsed.emit(id)
+	else:
+		toast("You need %d more coins" % (cost - Save.total_coins))
+
+
+# ---------- shop ----------
+
+func open_shop() -> void:
+	_menu.visible = false
+	_missions.visible = false
+	_shop.visible = true
+	_set_tab(_shop_tab)
+
+
+func open_missions() -> void:
+	Save.ensure_missions()
+	_menu.visible = false
+	_shop.visible = false
+	_missions.visible = true
+	_fill_missions()
+
+
+## Closes the shop or missions screen. Returns true when one was open.
+func close_panels() -> bool:
+	if not (_shop.visible or _missions.visible):
+		return false
+	_shop.visible = false
+	_missions.visible = false
+	show_menu()
+	# The picker snaps back to the selected world; show its look again.
+	world_browsed.emit(_current_world())
+	return true
+
+
+func _set_tab(id: String) -> void:
+	_shop_tab = id
+	for k in _tab_btns:
+		_restyle(_tab_btns[k], "button_rectangle_yellow.png" if k == id else "button_rectangle_blue.png")
+	_fill_shop()
+
+
+func _clear(node: Node) -> void:
+	for c in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+
+func _card(width := 300.0) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0.94), 20, Color(0.7, 0.78, 0.86), 7, 18))
+	card.custom_minimum_size = Vector2(width, 340)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(v)
+	_shop_cards.add_child(card)
+	return v
+
+
+func _icon(path: String, size := 90.0) -> Control:
+	var tr := TextureRect.new()
+	tr.texture = load(path)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(size, size)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func _pips(level: int) -> HBoxContainer:
+	var r := _row(6)
+	for i in Catalog.MAX_LEVEL:
+		var p := Panel.new()
+		p.custom_minimum_size = Vector2(32, 14)
+		p.add_theme_stylebox_override("panel", _flat(Color(0.4, 0.75, 0.3) if i < level else Color(0.82, 0.86, 0.9), 6, Color.TRANSPARENT, 0, 0))
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(p)
+	return r
+
+
+func _desc(text: String) -> Label:
+	var l := _ink(text, 19, Color(0.35, 0.4, 0.47))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(250, 52)
+	return l
+
+
+func _fill_shop() -> void:
+	_clear(_shop_cards)
+	match _shop_tab:
+		"upgrades":
+			_shop_note.text = "Upgrades are permanent and work in every world."
+			for id in Catalog.UPGRADE_ORDER:
+				_upgrade_card(id)
+		"skins":
+			_shop_note.text = "Skins only change how Dandy looks."
+			for id in Catalog.SKIN_ORDER:
+				_skin_card(id)
+		"boosts":
+			_shop_note.text = "A second chance is used up automatically the first time you fall in a run."
+			_second_chance_card()
+
+
+func _upgrade_card(id: String) -> void:
+	var u: Dictionary = Catalog.UPGRADES[id]
+	var lvl := Save.upgrade_level(id)
+	var v := _card(320)
+	if id == "vine_len":
+		# A little drawn vine makes a clearer icon than any sprite.
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(160, 84)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vn: Node2D = Vine.new()
+		holder.add_child(vn)
+		vn.setup(Vector2(14, 62))
+		vn.set_end(Vector2(146, 26), 1000.0)
+		v.add_child(holder)
+	else:
+		v.add_child(_icon(u["icon"], 84))
+	v.add_child(_ink(str(u["name"]), 26))
+	v.add_child(_desc("%s\n%s per level" % [u["desc"], u["per_level"]]))
+	v.add_child(_pips(lvl))
+	var b: Button
+	if lvl >= Catalog.MAX_LEVEL:
+		b = _coin_button("MAXED", -1)
+		b.disabled = true
+	else:
+		var cost := Catalog.upgrade_cost(id, lvl)
+		b = _coin_button("", cost)
+		b.disabled = Save.total_coins < cost
+		b.pressed.connect(func() -> void:
+			if Save.buy_upgrade(id):
+				Sfx.play("power", -3.0)
+				toast("%s  level %d" % [u["name"], Save.upgrade_level(id)])
+				_fill_shop())
+	v.add_child(_center(b))
+
+
+func _skin_card(id: String) -> void:
+	var s: Dictionary = Catalog.SKINS[id]
+	var v := _card(204)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(150, 130)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p: Node2D = Puff.new()
+	p.preview = true
+	p.position = Vector2(75, 65)
+	p.scale = Vector2.ONE * 1.7
+	holder.add_child(p)
+	p.set_skin(id)
+	v.add_child(holder)
+	v.add_child(_ink(str(s["name"]), 26))
+	var b: Button
+	if Save.skin == id:
+		b = _coin_button("WEARING", -1, "button_rectangle_depth_gloss.png", Vector2(170, 66))
+		b.disabled = true
+	elif Save.owns_skin(id):
+		b = _coin_button("WEAR", -1, "button_rectangle_depth_gloss.png", Vector2(170, 66))
+		b.pressed.connect(func() -> void:
+			Save.select_skin(id)
+			skin_changed.emit(id)
+			_fill_shop())
+	else:
+		var cost := int(s["cost"])
+		b = _coin_button("", cost, "button_rectangle_yellow.png", Vector2(170, 66))
+		b.disabled = Save.total_coins < cost
+		b.pressed.connect(func() -> void:
+			if Save.buy_skin(id):
+				Sfx.play("power", -3.0)
+				toast("%s Dandy!" % s["name"])
+				skin_changed.emit(id)
+				_fill_shop())
+	b.add_theme_font_size_override("font_size", 24)
+	v.add_child(_center(b))
+
+
+func _second_chance_card() -> void:
+	var v := _card(420)
+	v.add_child(_icon("res://assets/world/plant.png", 120))
+	v.add_child(_ink("SECOND CHANCE", 28))
+	v.add_child(_desc("Planted or popped? Dandy springs back up once and keeps drifting."))
+	v.add_child(_ink("You have %d / %d" % [Save.second_chances, Catalog.SECOND_CHANCE_MAX], 24, Color(0.2, 0.5, 0.25)))
+	var b: Button
+	if Save.second_chances >= Catalog.SECOND_CHANCE_MAX:
+		b = _coin_button("FULL", -1)
+		b.disabled = true
+	else:
+		b = _coin_button("", Catalog.SECOND_CHANCE_COST)
+		b.disabled = Save.total_coins < Catalog.SECOND_CHANCE_COST
+		b.pressed.connect(func() -> void:
+			if Save.buy_second_chance():
+				Sfx.play("power", -3.0)
+				_fill_shop())
+	v.add_child(_center(b))
+
+
+func _center(c: Control) -> CenterContainer:
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(c)
+	return cc
+
+
+# ---------- missions ----------
+
+func _fill_missions() -> void:
+	_clear(_missions_list)
+	for m in Save.missions:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0.94), 20, Color(0.7, 0.78, 0.86), 7, 22))
+		card.custom_minimum_size = Vector2(820, 0)
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 24)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var left := VBoxContainer.new()
+		left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		left.add_theme_constant_override("separation", 8)
+		left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var t := _ink(str(m["text"]), 26)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		left.add_child(t)
+		var bar := ProgressBar.new()
+		bar.max_value = float(m["target"])
+		bar.value = float(m["progress"])
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 22)
+		bar.add_theme_stylebox_override("background", _flat(Color(0.86, 0.9, 0.93), 11, Color.TRANSPARENT, 0, 0))
+		bar.add_theme_stylebox_override("fill", _flat(Color(0.42, 0.78, 0.32) if m["done"] else Color(0.98, 0.76, 0.2), 11, Color.TRANSPARENT, 0, 0))
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		left.add_child(bar)
+		var p := _ink("%d / %d" % [int(m["progress"]), int(m["target"])], 19, Color(0.4, 0.45, 0.5))
+		p.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		left.add_child(p)
+		r.add_child(left)
+		var reward := _row(8)
+		reward.custom_minimum_size = Vector2(150, 0)
+		if m["done"]:
+			reward.add_child(_icon(UI + "icon_check.png", 34))
+			reward.add_child(_ink("DONE", 26, Color(0.25, 0.55, 0.25)))
+		else:
+			reward.add_child(_icon(UI + "coin_gold.png", 36))
+			reward.add_child(_ink("+%d" % int(m["reward"]), 30, Color(0.75, 0.52, 0.05)))
+		r.add_child(reward)
+		card.add_child(r)
+		_missions_list.add_child(card)
+
+
+func _missions_left() -> int:
+	var n := 0
+	for m in Save.missions:
+		if not m["done"]:
+			n += 1
+	return n
 
 
 # ---------- public API ----------
@@ -273,8 +787,16 @@ func show_menu() -> void:
 	_hud.visible = false
 	_pause.visible = false
 	_over.visible = false
+	_shop.visible = false
+	_missions.visible = false
+	_coin_badge.visible = true
 	_menu_best.text = "BEST  %d" % Save.best_score if Save.best_score > 0 else ""
-	_menu_coins.text = "Coins banked: %d" % Save.total_coins if Save.total_coins > 0 else ""
+	_world_idx = maxi(Catalog.WORLD_ORDER.find(Save.world), 0)
+	_refresh_picker()
+	Save.ensure_missions()
+	var left := _missions_left()
+	_missions_btn.text = "MISSIONS  %d" % left if left > 0 else "MISSIONS"
+	_update_coins()
 
 
 func show_hud() -> void:
@@ -282,8 +804,12 @@ func show_hud() -> void:
 	_hud.visible = true
 	_pause.visible = false
 	_over.visible = false
+	_shop.visible = false
+	_missions.visible = false
+	_coin_badge.visible = false
 	set_hud(0, 0)
 	set_power("")
+	set_breeze("")
 
 
 func show_hint(on: bool) -> void:
@@ -299,6 +825,10 @@ func set_power(text: String) -> void:
 	_power_label.text = text
 
 
+func set_breeze(text: String) -> void:
+	_breeze_label.text = text
+
+
 func set_paused(p: bool) -> void:
 	if not _hud.visible and p:
 		return
@@ -306,14 +836,45 @@ func set_paused(p: bool) -> void:
 	pause_toggled.emit(p)
 
 
-func show_game_over(title: String, score: int, meters: int, coins: int, new_best: bool) -> void:
+## result: from Save.record_run (best, bonus, missions, world_best).
+func show_game_over(title: String, score: int, meters: int, coins: int, result: Dictionary) -> void:
 	_hud.visible = false
 	_pause.visible = false
 	_over.visible = true
+	_coin_badge.visible = true
 	_over_title.text = title
 	_over_score.text = str(score)
-	_over_stats.text = "%d m   ·   %d coins" % [meters, coins]
-	_over_best.text = "NEW BEST!" if new_best else "Best  %d" % Save.best_score
+	_over_stats.text = "%d m   -   %d coins" % [meters, coins]
+	if result.get("best", false):
+		_over_best.text = "NEW BEST!"
+	elif result.get("world_best", false):
+		_over_best.text = "NEW BEST IN %s!" % str(Catalog.WORLDS[Save.world]["name"]).to_upper()
+	else:
+		_over_best.text = "Best  %d" % Save.best_score
+	var lines: Array = []
+	var bonus := int(result.get("bonus", 0))
+	if bonus > 0:
+		lines.append("+%d bonus coins from Coin Bonus" % bonus)
+	for m in result.get("missions", []):
+		lines.append("Mission done: %s   +%d" % [m["text"], int(m["reward"])])
+	_over_extra.text = "\n".join(lines)
+	_update_coins()
+
+
+func toast(text: String) -> void:
+	_toast.text = text
+	if _toast_tw != null:
+		_toast_tw.kill()
+	_toast.modulate.a = 1.0
+	_toast.scale = Vector2.ONE
+	_toast_tw = create_tween()
+	_toast_tw.tween_interval(1.6)
+	_toast_tw.tween_property(_toast, "modulate:a", 0.0, 0.5)
+
+
+func _update_coins() -> void:
+	if _coin_badge_label != null:
+		_coin_badge_label.text = str(Save.total_coins)
 
 
 func _toggle_mute() -> void:
@@ -327,7 +888,11 @@ func _update_mute_text() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and (_hud.visible or _pause.visible):
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	if close_panels():
+		get_viewport().set_input_as_handled()
+	elif _hud.visible or _pause.visible:
 		set_paused(not _pause.visible)
 		get_viewport().set_input_as_handled()
 
@@ -348,6 +913,7 @@ func show_promo() -> void:
 	_hud.visible = false
 	_pause.visible = false
 	_over.visible = false
+	_coin_badge.visible = false
 	var root := _screen()
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)

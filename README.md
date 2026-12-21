@@ -1,7 +1,7 @@
 # Dandy Drift
 
 A free, open-source **draw-to-bounce** endless drifter made with [Godot 4.8](https://godotengine.org).
-Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying across a sunny village.
+Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying across three worlds.
 
 ![Gameplay](docs/screenshot-play.png)
 
@@ -30,6 +30,19 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 | Wings | **Gust** | 4.5 s of fast golden flight, invincible |
 | Bubble | **Bubble Shield** | Survives one ground touch or critter hit |
 | Star | **Magnet** | Pulls in nearby coins for 9 s |
+
+## Coins, shop and worlds
+Every coin you collect is banked when the run ends. Spend coins on:
+
+| What | Where | Details |
+|---|---|---|
+| **Worlds** | Menu, with the arrows next to the world name | **Sunny Meadow** (free). **Seaside Cliffs** (600): sea breezes push Dandy back and forth. **Snowy Peaks** (1500): icy vines bounce 12% harder but crack 1.6 s after you draw them, and the sky ceiling is lower. |
+| **Upgrades** | Shop → Upgrades | 5 levels each. **Longer Vines** (+40 px), **Power-up Time** (+15% gust and magnet), **Coin Bonus** (+10% coins banked). |
+| **Skins** | Shop → Skins | Classic, Golden (400), Blossom (400), Frost (800), Rainbow (1500). Looks only. |
+| **Second Chance** | Shop → Boosts | 150 each, hold up to 5. Used automatically the first time Dandy falls in a run: it springs back up with 2 s of invulnerability. |
+
+**Daily missions** (menu → Missions): three new missions every day, such as "Collect 50 coins in one run". Finishing one pays 40–120 coins.
+Each world remembers its own best distance. All prices and mission values live in `scripts/catalog.gd`.
 
 ## Tuning panel (F1)
 Press **F1** in game to open sliders for gravity, bounce strength, bounciness, scroll speeds, wind, wall bounciness, vine length, camera follow point, and the height limit and ceiling bounce.
@@ -68,15 +81,16 @@ Re-send manually from *Actions → Email testers about a new release → Run wor
 - `scripts/vine.gd`: player-drawn vines
 - `scripts/entity.gd`: coins, critters, spikes and power-ups
 - `scripts/backdrop.gd`: sky, sun, clouds and parallax hills
-- `scripts/decor.gd`: cottages, fences, bushes
-- `scripts/ui.gd`: menus and HUD
+- `scripts/decor.gd`: scenery per world (cottages, beach umbrellas, pines, igloos)
+- `scripts/ui.gd`: menus, shop, missions and HUD
+- `scripts/catalog.gd`: worlds, upgrades, skins, boosts and mission templates (prices live here)
 - `scripts/tune.gd`, `scripts/tune_panel.gd`: feel values and the F1 panel
 - `scripts/save.gd`, `scripts/sfx.gd`: autoloads for saving and audio
 - `tools/make_icon.gd`: renders the app icon
 - `assets/`: CC0 art and audio (see [CREDITS.md](CREDITS.md))
 
 ## Testing
-- `godot --path . -- --autoshot=<folder>` runs a bot through every screen and saves screenshots to the folder.
+- `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all three worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
 
 ## Privacy
