@@ -10,7 +10,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
   Windows SmartScreen may warn because the file isn't code-signed. Click *More info → Run anyway*.
 - **Android:** download `DandyDrift.apk` from [Releases](../../releases) on your phone and open it.
   Android will ask you to allow installs from your browser or file manager the first time ("Install unknown apps").
-  Its only permission is internet access, for the optional leaderboard, and it runs on any ARM phone with Android 7 or newer.
+  It only uses internet access (for the optional leaderboard) and vibration, and it runs on any ARM phone with Android 7 or newer.
 - **iPhone and iPad (iOS 15+):** download `DandyDrift-iOS.ipa` from [Releases](../../releases). It is not on the App Store and not signed by Apple, so you install it from a computer with a sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), using your own free Apple ID. Apple makes apps installed this way expire after 7 days; refresh them with the same tool.
 - **From source:** install Godot 4.8, open `project.godot`, and press **F5**.
 
@@ -21,7 +21,11 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 - The screen scrolls on its own. Its **left edge is a bouncy wall** that knocks Dandy back to the right at the same speed it hit.
 - There is a **height limit**: a wavy wind line appears near the top of the screen, and Dandy gets knocked back down if it flies into it. No skipping the hazards by soaring over everything.
 - Touch the ground and Dandy gets *planted* and the run ends. Flying critters and spike balls *pop* Dandy.
-- **Score** = metres travelled + 5 × coins.
+- **Perfect Bounce:** hit the flower in the middle of a vine to bounce higher and score 5 points times your streak, up to ×5.
+- **Score** = metres travelled + 5 × coins + perfect bounce points.
+- **Your garden:** every run of 20 m or more grows a flower. There are 12 kinds, and longer runs grow rarer ones.
+- The first run includes a short **tutorial**. Replay it from *Settings → How to play*.
+- **Settings** (the cog wheel) has sound, vibration and a **battery saver**.
 - **Esc** or the **II** button pauses the game.
 
 ### Power-ups
@@ -85,6 +89,7 @@ Re-send manually from *Actions → Email testers about a new release → Run wor
 - `scripts/vine.gd`: player-drawn vines
 - `scripts/entity.gd`: coins, critters, spikes and power-ups
 - `scripts/backdrop.gd`: sky, sun, clouds and parallax hills
+- `scripts/flower.gd`: garden flowers, drawn in code
 - `scripts/decor.gd`: scenery per world (cottages, beach umbrellas, pines, igloos)
 - `scripts/ui.gd`: menus, shop, missions and HUD
 - `scripts/catalog.gd`: worlds, upgrades, skins, boosts and mission templates (prices live here)
@@ -100,6 +105,7 @@ The server is a small Cloudflare Worker in [`server/`](server/README.md). Its ad
 
 ## Testing
 - `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all three worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
+- `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings and the tutorial.
 - `node server/dev/dev.mjs --seed`, then `godot --path . -- --scores-test=<folder> --server=http://127.0.0.1:8787`, plays through the high score screens against a local server.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
 

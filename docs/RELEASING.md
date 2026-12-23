@@ -3,7 +3,7 @@
 1. **Bump the version** in two files:
    - `project.godot`: `config/version` (iOS uses this one)
    - `export_presets.cfg`: Windows `file_version` and `product_version`; both Android presets' `version/name`, and `version/code` **+1**
-2. **Test:** `--physics-test`, `--autoshot` and `--scores-test` (see *Testing* in the README), and `npm test` in `server/`.
+2. **Test:** `--physics-test`, `--autoshot`, `--features-test` and `--scores-test` (see *Testing* in the README), and `npm test` in `server/`.
 3. **Build** Windows, Android (APK) and Android Play Store (AAB). See *Building* in the README.
 4. **Commit and push** to `main`.
 5. **Create a draft release** `vX.Y.Z` with notes and checksums, attach `DandyDrift.exe` and `DandyDrift.apk`, then **publish** it.
