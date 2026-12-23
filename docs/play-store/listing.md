@@ -32,7 +32,12 @@ COLLECT AND POWER UP
 • Magnet: pull every nearby coin straight to you
 • Dodge the buzzing critters and spiky balls
 
+GROW YOUR GARDEN
+• Every run plants a flower: 12 kinds to find, from daisies to a rainbow puff
+• Watch your garden bloom on the menu
+
 CHASE HIGH SCORES
+• Perfect Bounce: hit the middle of your vine for extra height and streak points
 • Your 10 best runs, and a flag at your record to fly past
 • Optional online leaderboard: weekly and all-time top 10, plus your own rank
 
