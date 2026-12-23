@@ -1,0 +1,88 @@
+name: Small Android engine
+
+# Builds a slim Godot for Dandy Drift: no 3D, Vulkan, VR, navigation or physics nodes.
+# It makes the Android download much smaller. Only needed again when Godot is updated
+# or the game starts using something listed in SCONS_FLAGS.
+#
+# Result: the "android-templates" artifact (android_release.apk and android_source.zip),
+# tested by playing through the high-score test in an Android emulator.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [engine]
+    paths: [.github/workflows/android-engine.yml, .github/scripts/android_emulator_test.sh]
+
+permissions:
+  contents: read
+
+env:
+  GODOT: "4.8"
+  NDK: "29.0.14206865"
+  SCONS_FLAGS: >-
+    platform=android target=template_release production=yes optimize=size lto=full debug_symbols=no
+    disable_3d=yes disable_physics_3d=yes disable_physics_2d=yes disable_navigation_2d=yes disable_navigation_3d=yes
+    disable_xr=yes disable_advanced_gui=yes vulkan=no accesskit=no brotli=no
+    modules_enabled_by_default=no module_gdscript_enabled=yes module_freetype_enabled=yes
+    module_text_server_fb_enabled=yes module_mbedtls_enabled=yes module_mp3_enabled=yes module_ogg_enabled=yes
+    module_vorbis_enabled=yes module_webp_enabled=yes module_svg_enabled=yes
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      matrix:
+        arch: [arm64, arm32, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: ${{ env.GODOT }}-stable
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Install the build tools
+        run: |
+          pip install --quiet "scons==4.9.1"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+      - name: Compile
+        run: scons $SCONS_FLAGS arch=${{ matrix.arch }} -j$(nproc) progress=no 2>&1 | grep -vE "^(Compiling|Generating|Building)" | tail -60; exit ${PIPESTATUS[0]}
+      - run: find platform/android/java/lib/libs -name "*.so" -exec ls -la {} \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libs-${{ matrix.arch }}
+          path: platform/android/java/lib/libs
+          retention-days: 5
+          if-no-files-found: error
+
+  assemble:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: ${{ env.GODOT }}-stable
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: libs-*
+          path: platform/android/java/lib/libs
+          merge-multiple: true
+      - name: Pack the export templates
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          find platform/android/java/lib/libs -name "*.so"
+          cd platform/android/java && ./gradlew --quiet generateGodotTemplates
+          ls -la "$GITHUB_WORKSPACE/bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-templates
+          path: |
+            bin/android_release.apk
+            bin/android_source.zip
+          if-no-files-found: error
