@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
+      fail-fast: false
       matrix:
         arch: [arm64, arm32, x86_64]
     steps:
@@ -46,6 +47,7 @@ jobs:
         run: |
           pip install --quiet "scons==4.9.1"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          python misc/scripts/install_swappy_android.py  # Google's frame pacing, for smooth motion
       - name: Compile
         run: scons $SCONS_FLAGS arch=${{ matrix.arch }} -j$(nproc) progress=no 2>&1 | grep -vE "^(Compiling|Generating|Building)" | tail -60; exit ${PIPESTATUS[0]}
       - run: find platform/android/java/lib/libs -name "*.so" -exec ls -la {} \;
