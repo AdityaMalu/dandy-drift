@@ -1185,6 +1185,12 @@ func _run_scores_test() -> void:
 		_coins = coins
 		_run_time = 25.0
 		_finish_run()
+	# Waits for online requests to finish, however slow the device is.
+	var settle := func() -> void:
+		var limit := Time.get_ticks_msec() + 30000
+		while Online.busy > 0 and Time.get_ticks_msec() < limit:
+			await tree.process_frame
+		await tree.create_timer(0.3).timeout
 	await tree.create_timer(0.5).timeout
 	ui.open_scores(false)
 	fails += check.call("no runs yet", Save.runs.is_empty())
@@ -1199,14 +1205,24 @@ func _run_scores_test() -> void:
 	ui._ask_name()
 	await tree.create_timer(0.2).timeout
 	var edit: LineEdit = ui._popup.find_children("*", "LineEdit", true, false)[0]
+	if OS.has_feature("mobile"):
+		# Show the on-screen keyboard long enough for the test script's photo.
+		edit.grab_focus()
+		edit.edit()
+		await tree.create_timer(3.0).timeout
+		print("KEYBOARD height=", DisplayServer.virtual_keyboard_get_height())
+		await _shot("s0_keyboard")
+		await tree.create_timer(12.0).timeout
+		edit.unedit()
+		edit.release_focus()
 	edit.text = "Admin"
 	edit.text_submitted.emit(edit.text)
-	await tree.create_timer(0.8).timeout
+	await settle.call()
 	await _shot("s2_name_refused")
 	fails += check.call("bad name refused", not Online.joined() and ui._popup != null)
 	edit.text = "Test Dandy"
 	edit.text_submitted.emit(edit.text)
-	await tree.create_timer(1.5).timeout
+	await settle.call()
 	await _shot("s3_week")
 	fails += check.call("joined", Online.player_name == "Test Dandy" and ui._popup == null)
 	var b: Dictionary = await Online.board("meadow", "week")
@@ -1217,7 +1233,7 @@ func _run_scores_test() -> void:
 	# A better run climbs, even though the server only trusts metres and coins.
 	await tree.create_timer(1.1).timeout
 	finish.call(700, 60)
-	await tree.create_timer(1.0).timeout
+	await settle.call()
 	await _shot("s4_over_ranked")
 	b = await Online.board("meadow", "week")
 	fails += check.call("better run ranked", int(b["me"]["score"]) == 1000)
@@ -1227,16 +1243,14 @@ func _run_scores_test() -> void:
 	Online.url = "http://127.0.0.1:9"
 	await tree.create_timer(1.1).timeout
 	finish.call(800, 80)
-	var waited := 0.0
-	while ui._over_rank.text.begins_with("Sending") and waited < 10.0:
-		await tree.create_timer(0.2).timeout
-		waited += 0.2
+	await settle.call()
 	await _shot("s5_over_offline")
 	fails += check.call("offline run kept", Online._pending.has("meadow"))
 	Online.url = good_url
 	ui.open_scores(true)
+	await settle.call()
 	ui._set_score_tab("all")
-	await tree.create_timer(1.0).timeout
+	await settle.call()
 	await _shot("s6_all_time")
 	b = await Online.board("meadow", "all")
 	fails += check.call("offline run sent later", int(b["me"]["score"]) == 1200 and Online._pending.is_empty())
@@ -1266,7 +1280,7 @@ func _run_scores_test() -> void:
 	start_game()
 	await tree.create_timer(3.4).timeout
 	await _shot("s9_flag")
-	waited = 0.0
+	var waited := 0.0
 	while _record_m > 0 and state == State.PLAY and waited < 6.0:
 		await tree.create_timer(0.1).timeout
 		waited += 0.1

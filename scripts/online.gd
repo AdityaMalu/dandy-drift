@@ -17,6 +17,7 @@ signal changed
 
 var player_name := ""
 var url := SERVER_URL
+var busy := 0              # requests waiting for an answer
 
 var _secret := ""          # proves these scores are ours; only its hash is stored online
 var _pending := {}         # world id -> best run not sent yet {meters, coins, seconds, at}
@@ -152,6 +153,7 @@ func _request(method: int, path: String, data = null) -> Dictionary:
 		return {"ok": false, "error": "offline"}
 	var http := HTTPRequest.new()
 	http.timeout = 8.0
+	http.use_threads = true  # so a low frame rate can't slow the request down
 	http.body_size_limit = 65536
 	add_child(http)
 	var headers := PackedStringArray(["Content-Type: application/json"])
@@ -160,7 +162,9 @@ func _request(method: int, path: String, data = null) -> Dictionary:
 	if http.request(url + path, headers, method, "" if data == null else JSON.stringify(data)) != OK:
 		http.queue_free()
 		return {"ok": false, "error": "offline"}
+	busy += 1
 	var res: Array = await http.request_completed
+	busy -= 1
 	http.queue_free()
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
 		return {"ok": false, "error": "offline"}

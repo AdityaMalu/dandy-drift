@@ -106,8 +106,10 @@ func _process(delta: float) -> void:
 			_life_max = 0.0
 			fade()
 	if absf(_sag) > 0.01 or absf(_sag_v) > 0.01:
-		_sag_v += (-320.0 * _sag - 7.0 * _sag_v) * delta
-		_sag += _sag_v * delta
+		# After a long frame, a full step would overshoot and fling the vine off screen.
+		var step := minf(delta, 1.0 / 30.0)
+		_sag_v += (-320.0 * _sag - 7.0 * _sag_v) * step
+		_sag += _sag_v * step
 		queue_redraw()
 
 
