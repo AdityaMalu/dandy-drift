@@ -1,7 +1,8 @@
 extends SceneTree
 ## Renders the app icon (Dandy on a sky tile).
 ## Usage: godot --path . --script res://tools/make_icon.gd -- <out_dir> [square]
-## "square" renders a full-bleed 512x512 tile for the Play Store (Google rounds it).
+## "square" renders full-bleed tiles for the app stores, which round them themselves:
+## app-icon-512.png (Play Store) and icon_ios_1024.png (iPhone, no transparency).
 
 const Puff := preload("res://scripts/puff.gd")
 
@@ -38,7 +39,9 @@ func _initialize() -> void:
 		out_dir = args[0]
 	var square := args.size() > 1 and args[1] == "square"
 	var vp := SubViewport.new()
-	vp.size = Vector2i(512, 512)
+	vp.size = Vector2i(1024, 1024) if square else Vector2i(512, 512)
+	if square:
+		vp.canvas_transform = Transform2D().scaled(Vector2(2, 2))
 	vp.transparent_bg = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(vp)
@@ -56,6 +59,10 @@ func _initialize() -> void:
 	await RenderingServer.frame_post_draw
 	var img := vp.get_texture().get_image()
 	if square:
+		var ios := img.duplicate()
+		ios.convert(Image.FORMAT_RGB8)
+		ios.save_png(out_dir.path_join("icon_ios_1024.png"))
+		img.resize(512, 512, Image.INTERPOLATE_LANCZOS)
 		img.convert(Image.FORMAT_RGBA8)
 		img.save_png(out_dir.path_join("app-icon-512.png"))
 		print("store icon written to ", out_dir)

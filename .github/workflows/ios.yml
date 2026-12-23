@@ -1,0 +1,125 @@
+name: iOS build
+
+# Builds the iPhone/iPad version on one of GitHub's Macs, plays through it in an
+# iPhone simulator, and adds DandyDrift-iOS.ipa to the release.
+#
+# The .ipa is not signed: Apple only gives signing certificates to members of its
+# paid developer program. People can install it with a sideloading tool that signs
+# it with their own Apple ID. See "iOS" in README.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and add the .ipa to (empty = only build and test)"
+        required: false
+        default: ""
+  push:
+    branches: [ios]
+
+permissions:
+  contents: read
+
+env:
+  GODOT: "4.8"
+  GODOT_URL: https://github.com/godotengine/godot/releases/download/4.8-stable
+  BUNDLE: io.github.adityamalu.dandydrift
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
+          persist-credentials: false
+
+      - name: Restore Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-macos-arm64-ios
+
+      - name: Download Godot and its iOS template
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd "$RUNNER_TEMP"
+          APP=Godot_v$GODOT-stable_macos.arm64.zip
+          TPZ=Godot_v$GODOT-stable_export_templates.tpz
+          curl -fsSL --retry 3 --parallel -O "$GODOT_URL/$APP" -O "$GODOT_URL/$TPZ" -O "$GODOT_URL/SHA512-SUMS.txt"
+          grep -E " \*?($APP|$TPZ)$" SHA512-SUMS.txt | shasum -a 512 -c -
+          unzip -q "$APP" -d ~/godot
+          unzip -q -j "$TPZ" templates/ios.zip templates/version.txt -d ~/godot/templates
+          rm "$TPZ"
+
+      - name: Create the Xcode project
+        run: |
+          T="$HOME/Library/Application Support/Godot/export_templates/$GODOT.stable"
+          mkdir -p "$T" build/ios && cp ~/godot/templates/* "$T/"
+          GD=~/godot/Godot.app/Contents/MacOS/Godot
+          "$GD" --version
+          "$GD" --headless --path . --import
+          "$GD" --headless --path . --export-release iOS build/ios/DandyDrift.ipa | grep -vE "^(READ|ADDING|Creating)" || true
+          test -d build/ios/DandyDrift.xcodeproj
+
+      - name: Build for iPhone and for the simulator
+        run: |
+          xcodebuild -version
+          cd build/ios
+          build() {
+            xcodebuild -project DandyDrift.xcodeproj -scheme DandyDrift -configuration Release \
+              -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO "$@" build \
+              > "$RUNNER_TEMP/xcode-$2.log" 2>&1 || { grep -E "error:|BUILD FAILED|ld:" -A3 "$RUNNER_TEMP/xcode-$2.log" | head -60; return 1; }
+          }
+          build -sdk iphoneos -destination "generic/platform=iOS"
+          mv "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos" "$RUNNER_TEMP/device"
+          build -sdk iphonesimulator -destination "generic/platform=iOS Simulator" ARCHS=arm64
+          mv "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" "$RUNNER_TEMP/simulator"
+
+      - name: Package the .ipa
+        run: |
+          APP="$RUNNER_TEMP/device/DandyDrift.app"
+          /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" -c "Print CFBundleShortVersionString" -c "Print CFBundleDisplayName" -c "Print MinimumOSVersion" "$APP/Info.plist"
+          lipo -info "$APP/DandyDrift"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" out
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/DandyDrift-iOS.ipa" Payload)
+          ls -la out && shasum -a 256 out/DandyDrift-iOS.ipa
+
+      - name: Play through it in an iPhone simulator
+        run: bash .github/scripts/ios_simulator_test.sh "$RUNNER_TEMP/simulator/DandyDrift.app" "$BUNDLE" test-results
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-test
+          path: test-results
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DandyDrift-iOS
+          path: out/DandyDrift-iOS.ipa
+          if-no-files-found: error
+
+  # Only this job may change the release, and it only runs once the test has passed.
+  publish:
+    needs: build
+    if: github.event_name != 'push' && (github.event_name == 'release' || inputs.tag != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DandyDrift-iOS
+      - name: Add the .ipa to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" DandyDrift-iOS.ipa --clobber --repo "$GITHUB_REPOSITORY"

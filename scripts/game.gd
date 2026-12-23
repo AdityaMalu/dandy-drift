@@ -983,6 +983,7 @@ func _bot_draw() -> void:
 func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute(_shot_dir)
 	img.save_png(_shot_dir.path_join(name + ".png"))
 	print("shot ", name, " meters=", _meters, " coins=", _coins, " state=", state)
 
@@ -1171,8 +1172,11 @@ func _run_promo() -> void:
 func _run_scores_test() -> void:
 	var tree := get_tree()
 	var fails := 0
+	# Results also go to a file: a phone or simulator has no console to read.
+	var results: PackedStringArray = []
 	var check := func(what: String, good: bool) -> int:
-		print("ok    " if good else "FAIL  ", what)
+		results.append(("ok    " if good else "FAIL  ") + what)
+		print(results[-1])
 		return 0 if good else 1
 	var finish := func(meters: int, coins: int) -> void:
 		start_game()
@@ -1272,5 +1276,9 @@ func _run_scores_test() -> void:
 	go_menu()
 	await tree.create_timer(0.3).timeout
 	await _shot("s11_menu")
-	print("SCORES TEST ", "PASSED" if fails == 0 else "FAILED (%d)" % fails)
+	results.append("SCORES TEST " + ("PASSED" if fails == 0 else "FAILED (%d)" % fails))
+	print(results[-1])
+	var out := FileAccess.open(_shot_dir.path_join("result.txt"), FileAccess.WRITE)
+	out.store_string("\n".join(results) + "\n")
+	out.close()
 	tree.quit(fails)

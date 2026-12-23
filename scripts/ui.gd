@@ -40,6 +40,9 @@ var _coin_badge: Control
 var _coin_badge_label: Label
 var _toast: Label
 var _toast_tw: Tween
+var _corners: Array = []          # [control, side, left offset, right offset]
+var _test_notch := 0.0
+var _pause_btn: Button
 var _world_idx := 0
 var _world_name: Label
 var _world_sub: Label
@@ -79,7 +82,30 @@ func _ready() -> void:
 	_build_scores()
 	_build_coin_badge()
 	_build_toast()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--notch="):
+			_test_notch = float(a.substr(8))
+	_corners = [[_coin_badge, -1], [_menu_best, -1], [_dist_label.get_parent(), -1], [_mute_btn, 1], [_pause_btn, 1]]
+	for c in _corners:
+		c.append_array([c[0].offset_left, c[0].offset_right])
+	get_viewport().size_changed.connect(_fit_notch)
+	_fit_notch()
 	Save.coins_changed.connect(func(_c: int) -> void: _update_coins())
+
+
+## Moves the corner items clear of a phone's camera notch or rounded corners.
+func _fit_notch() -> void:
+	var view_w := get_viewport().get_visible_rect().size.x
+	var inset := Vector2(_test_notch, _test_notch)
+	if OS.has_feature("mobile"):
+		var win_w := float(DisplayServer.window_get_size().x)
+		var safe := DisplayServer.get_display_safe_area()
+		if win_w > 0.0 and safe.size.x > 0:
+			inset = Vector2(maxf(safe.position.x, 0.0), maxf(win_w - safe.end.x, 0.0)) * view_w / win_w
+	for c in _corners:
+		var move: float = inset.x if c[1] < 0 else -inset.y
+		c[0].offset_left = c[2] + move
+		c[0].offset_right = c[3] + move
 
 
 # ---------- theme helpers ----------
@@ -385,18 +411,18 @@ func _build_hud() -> void:
 	_breeze_label.offset_right = 300
 	_hud.add_child(_breeze_label)
 
-	var pause_btn := _button("II", "button_square_depth_gloss.png", Vector2(76, 76))
-	pause_btn.add_theme_font_size_override("font_size", 30)
-	pause_btn.add_theme_stylebox_override("normal", _small_box("button_square_depth_gloss.png"))
-	pause_btn.add_theme_stylebox_override("hover", _small_box("button_square_depth_gloss.png", Color(1.12, 1.12, 1.12)))
-	pause_btn.add_theme_stylebox_override("pressed", _small_box("button_square_depth_gloss.png", Color(0.82, 0.82, 0.82)))
-	_hud.add_child(pause_btn)
-	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	pause_btn.offset_left = -100
-	pause_btn.offset_right = -24
-	pause_btn.offset_top = 22
-	pause_btn.offset_bottom = 98
-	pause_btn.pressed.connect(func() -> void: set_paused(true))
+	_pause_btn = _button("II", "button_square_depth_gloss.png", Vector2(76, 76))
+	_pause_btn.add_theme_font_size_override("font_size", 30)
+	_pause_btn.add_theme_stylebox_override("normal", _small_box("button_square_depth_gloss.png"))
+	_pause_btn.add_theme_stylebox_override("hover", _small_box("button_square_depth_gloss.png", Color(1.12, 1.12, 1.12)))
+	_pause_btn.add_theme_stylebox_override("pressed", _small_box("button_square_depth_gloss.png", Color(0.82, 0.82, 0.82)))
+	_hud.add_child(_pause_btn)
+	_pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_pause_btn.offset_left = -100
+	_pause_btn.offset_right = -24
+	_pause_btn.offset_top = 22
+	_pause_btn.offset_bottom = 98
+	_pause_btn.pressed.connect(func() -> void: set_paused(true))
 
 	_hint = _label("Drag under the puff to draw a vine!", 34, Color.WHITE, 10)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
