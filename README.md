@@ -75,7 +75,7 @@ The **Android Play Store** preset builds a signed Android App Bundle with Gradle
 Store listing text, graphics and a step-by-step Play Console guide are in [`docs/play-store/`](docs/play-store/PUBLISHING_GUIDE.md).
 
 ## Tester emails on each release
-`.github/workflows/notify-testers.yml` emails every tester a **direct APK download link** whenever a GitHub release is published. Attachments over 25 MB are rejected by most email providers, so the email links to the APK instead of attaching it.
+`.github/workflows/notify-testers.yml` emails every tester **direct Android and iPhone download links** for each GitHub release, once its iPhone build has finished. Attachments over 25 MB are rejected by most email providers, so the email links to the files instead of attaching them.
 Setup (repository owner): add the secrets `SMTP_USERNAME`, `SMTP_PASSWORD` (a Gmail *App Password*) and `TESTER_EMAILS` (comma-separated) under *Settings → Secrets and variables → Actions*. Testers are sent as BCC and their addresses are never stored in the repo.
 Re-send manually from *Actions → Email testers about a new release → Run workflow*.
 

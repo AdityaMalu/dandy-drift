@@ -18,3 +18,4 @@ desktop.ini
 # Cloudflare tool cache
 server/.wrangler/
 server/node_modules/
+__pycache__/

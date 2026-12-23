@@ -1,4 +1,4 @@
-"""Email testers a direct APK download link for a GitHub release.
+"""Email testers direct Android and iPhone download links for a GitHub release.
 
 Run by .github/workflows/notify-testers.yml. Uses only the Python standard
 library. Testers are sent as BCC so they never see each other's addresses.
@@ -36,9 +36,9 @@ def get_release(repo: str, tag: str, token: str) -> dict:
         return json.load(resp)
 
 
-def find_apk(release: dict):
+def find_asset(release: dict, ending: str):
     for asset in release.get("assets", []):
-        if asset["name"].lower().endswith(".apk") and asset.get("state") == "uploaded":
+        if asset["name"].lower().endswith(ending) and asset.get("state") == "uploaded":
             return asset
     return None
 
@@ -60,7 +60,7 @@ def main() -> None:
     release, apk = None, None
     for attempt in range(20):
         release = get_release(repo, tag, token)
-        apk = find_apk(release)
+        apk = find_asset(release, ".apk")
         if apk:
             break
         print(f"No APK on release yet (attempt {attempt + 1}/20), waiting 30 s...")
@@ -75,23 +75,44 @@ def main() -> None:
     size_mb = apk["size"] / (1024 * 1024)
     notes = (release.get("body") or "").strip()
 
+    # The iPhone file is only there when its build and simulator test passed.
+    ipa = find_asset(release, ".ipa")
+    ios_text = ios_html = ""
+    if ipa:
+        ipa_link, ipa_mb = ipa["browser_download_url"], ipa["size"] / (1024 * 1024)
+        ios_text = (
+            f"IPHONE / IPAD\nDownload the app ({ipa_mb:.0f} MB) on a COMPUTER, not on the iPhone:\n{ipa_link}\n\n"
+            "Then install it with AltStore (https://altstore.io) or Sideloadly (https://sideloadly.io) and your\n"
+            "own free Apple ID. Apple makes it expire after 7 days; refresh it with the same tool.\n\n"
+        )
+        ios_html = f"""\
+<h3>iPhone / iPad</h3>
+<p><a href="{html.escape(ipa_link)}" style="display:inline-block;background:#2d9cdb;color:#fff;padding:12px 22px;
+border-radius:8px;text-decoration:none;font-weight:bold">Download for iPhone ({ipa_mb:.0f} MB)</a></p>
+<p>Open this on a <b>computer</b>: iPhones can't open the file directly. Install it with
+<a href="https://altstore.io">AltStore</a> or <a href="https://sideloadly.io">Sideloadly</a> and your own free
+Apple ID. Apple makes it expire after 7 days; refresh it with the same tool.</p>"""
+
     subject = f"New test version: {name}"
     text = (
         f"Hi!\n\nA new version of Dandy Drift ({version}) is ready to test.\n\n"
-        f"Download the APK ({size_mb:.0f} MB) by opening this link on your Android phone:\n{link}\n\n"
+        f"ANDROID\nDownload the APK ({size_mb:.0f} MB) by opening this link on your Android phone:\n{link}\n\n"
         "Then open the downloaded file and tap Install. The first time, Android asks you to allow\n"
         "installs from your browser (\"Install unknown apps\"). Installing over the old version keeps your scores.\n\n"
+        f"{ios_text}"
         f"Release notes: {page}\n\nThanks for testing!\n"
     )
     notes_html = f"<pre style='white-space:pre-wrap;font-family:inherit'>{html.escape(notes[:3000])}</pre>" if notes else ""
     body_html = f"""\
 <html><body style="font-family:Arial,sans-serif;line-height:1.5;color:#222">
 <h2 style="color:#2e7d32">Dandy Drift {html.escape(version)} is ready to test!</h2>
+<h3>Android</h3>
 <p><a href="{html.escape(link)}" style="display:inline-block;background:#2ecc71;color:#fff;padding:12px 22px;
 border-radius:8px;text-decoration:none;font-weight:bold">Download the APK ({size_mb:.0f} MB)</a></p>
 <p>Open this email on your <b>Android phone</b>, tap the button, then open the downloaded file and tap
 <b>Install</b>. The first time, Android asks you to allow installs from your browser ("Install unknown apps").
 Installing over the old version keeps your scores.</p>
+{ios_html}
 {notes_html}
 <p><a href="{html.escape(page)}">Full release page</a></p>
 <p>Thanks for testing!</p>
@@ -107,6 +128,7 @@ Installing over the old version keeps your scores.</p>
     if os.environ.get("DRY_RUN") == "1":
         print(f"DRY RUN: would send '{subject}' to {len(testers)} tester(s) via {server}:{port}")
         print(f"APK: {apk['name']} ({size_mb:.1f} MB) -> {link}")
+        print(f"IPA: {ipa['name'] if ipa else 'none'}")
         print(text)
         return
 
@@ -120,7 +142,7 @@ Installing over the old version keeps your scores.</p>
             smtp.starttls(context=context)
             smtp.login(username, password)
             smtp.send_message(msg, to_addrs=[username] + testers)
-    print(f"Sent '{subject}' to {len(testers)} tester(s) (BCC). APK: {apk['name']}")
+    print(f"Sent '{subject}' to {len(testers)} tester(s) (BCC). APK: {apk['name']}, IPA: {ipa['name'] if ipa else 'none'}")
 
 
 if __name__ == "__main__":

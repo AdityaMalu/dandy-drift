@@ -1,8 +1,9 @@
 name: Email testers about a new release
 
-# When a release is published, email every tester a direct link to the new APK.
-# Email providers reject attachments over ~25 MB, so the email carries a download
-# link to the APK on the release instead of attaching it.
+# After a release is published and its iPhone build has finished, email every tester
+# direct links to the Android and iPhone files. If the iPhone build failed, the email
+# still goes out with the Android link. Email providers reject attachments over
+# ~25 MB, so the email carries download links instead of the files.
 #
 # Required repository secrets (Settings -> Secrets and variables -> Actions):
 #   SMTP_USERNAME   the sending address, e.g. yourname@gmail.com
@@ -13,8 +14,9 @@ name: Email testers about a new release
 #   SMTP_PORT       default 465
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["iOS build"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
@@ -31,6 +33,8 @@ concurrency:
 
 jobs:
   email:
+    # Test builds started by hand don't email anyone; only real releases do.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,7 +48,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          # For a run started by a release, head_branch is the release's tag.
+          TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
           SMTP_SERVER: ${{ vars.SMTP_SERVER || 'smtp.gmail.com' }}
           SMTP_PORT: ${{ vars.SMTP_PORT || '465' }}
           SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}

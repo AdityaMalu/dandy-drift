@@ -7,7 +7,7 @@
 3. **Build** Windows, Android (APK) and Android Play Store (AAB). See *Building* in the README.
 4. **Commit and push** to `main`.
 5. **Create a draft release** `vX.Y.Z` with notes and checksums, attach `DandyDrift.exe` and `DandyDrift.apk`, then **publish** it.
-6. Publishing starts two GitHub Actions by itself:
-   - **Email testers about a new release**: sends testers the APK link.
+6. Publishing starts two GitHub Actions, one after the other:
    - **iOS build**: builds and tests the iPhone version, then adds `DandyDrift-iOS.ipa` to the release (about 20-25 minutes later). If the simulator test fails, nothing is added; look at the run's screenshots, fix the problem and run it again with the release's tag.
+   - **Email testers about a new release**: once the iOS build has finished, sends testers the Android and iPhone links. If the iOS build failed, the email has only the Android link.
 7. **Upload the AAB** to Play Console.
