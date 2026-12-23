@@ -93,6 +93,7 @@ jobs:
           merge-multiple: true
       - name: Pack the export templates
         run: |
+          pip install --quiet "scons==4.9.1"  # Gradle checks for it, even though everything is compiled already
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
           find platform/android/java/lib/libs -name "*.so"
           cd platform/android/java && ./gradlew --quiet generateGodotTemplates
@@ -127,7 +128,11 @@ jobs:
           GD="$RUNNER_TEMP/Godot_v$GODOT-stable_linux.x86_64"
           keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass android -keypass android -alias test -keyalg RSA -validity 30 -dname "CN=Test" 2>/dev/null
           "$GD" --headless --path . --import > /dev/null 2>&1 || true
-          S=$(ls ~/.config/godot/editor_settings-*.tres | head -1)
+          S=$(ls ~/.config/godot/editor_settings-*.tres 2>/dev/null | head -1)
+          if [ -z "$S" ]; then
+            S=~/.config/godot/editor_settings-$GODOT.tres; mkdir -p "$(dirname "$S")"
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$S"
+          fi
           sed -i '/^export\/android\/\(java_sdk_path\|android_sdk_path\)/d' "$S"
           printf 'export/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" >> "$S"
           python3 - <<'PY'

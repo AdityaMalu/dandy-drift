@@ -6,7 +6,7 @@ APK=$1 OUT=$2 PKG=io.github.adityamalu.dandydrift
 SDK=$ANDROID_HOME ADB=$ANDROID_HOME/platform-tools/adb
 IMAGE="system-images;android-34;default;x86_64"
 mkdir -p "$OUT"
-yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "$IMAGE" > /dev/null
+(yes 2>/dev/null || true) | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "$IMAGE" > /dev/null
 echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n test -k "$IMAGE" -d pixel_6 --force > /dev/null
 sudo chmod 666 /dev/kvm
 "$SDK/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$OUT/emulator.log" 2>&1 &
@@ -38,7 +38,7 @@ for TEST in "$@"; do
     FAILED=1; echo "$NAME did not pass"
     cat "$OUT/$NAME/result.txt" 2>/dev/null || true
     "$ADB" exec-out screencap -p > "$OUT/$NAME/stuck.png"
-    grep -iE "godot|AndroidRuntime|FATAL|libc " "$OUT/$NAME/logcat.txt" | tail -40
+    grep -iE "godot|AndroidRuntime|FATAL|libc " "$OUT/$NAME/logcat.txt" | tail -40 || true
   fi
 done
 exit $FAILED
