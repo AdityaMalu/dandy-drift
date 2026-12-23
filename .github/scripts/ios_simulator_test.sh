@@ -26,12 +26,13 @@ xcrun simctl launch --stdout="$PWD/$OUT/game.log" --stderr="$PWD/$OUT/game-error
   --accessibility disabled -- --scores-test=user://shots --server=http://127.0.0.1:8787
 
 RESULT=""
-for i in $(seq 1 100); do
+for i in $(seq 1 260); do
   RESULT=$(find "$DATA" -name result.txt -path "*shots*" | head -1)
   [ -n "$RESULT" ] && break
   if [ ! -f "$OUT/keyboard.png" ] && [ -n "$(find "$DATA" -name s0_keyboard.png)" ]; then
     xcrun simctl io "$UDID" screenshot "$OUT/keyboard.png" || true
   fi
+  [ $((i % 20)) = 0 ] && echo "$((i * 3)) s: $(ls "$(find "$DATA" -type d -name shots | head -1)" 2>/dev/null | tr '\n' ' ')"
   sleep 3
 done
 SHOTS=$(find "$DATA" -type d -name shots | head -1)

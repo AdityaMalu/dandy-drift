@@ -1188,6 +1188,7 @@ func _ask_name() -> void:
 	edit.theme = _theme
 	edit.text = Online.random_name() if joining else Online.player_name
 	edit.max_length = Online.NAME_MAX
+	edit.select_all_on_focus = true  # typing replaces the suggested name
 	edit.custom_minimum_size = Vector2(430, 62)
 	edit.add_theme_font_size_override("font_size", 26)
 	edit.add_theme_color_override("font_color", INK)

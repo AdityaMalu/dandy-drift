@@ -1185,6 +1185,9 @@ func _run_scores_test() -> void:
 		_coins = coins
 		_run_time = 25.0
 		_finish_run()
+	if OS.has_feature("mobile"):
+		# Simulators draw without a graphics chip: use fewer pixels.
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	# Waits for online requests to finish, however slow the device is.
 	var settle := func() -> void:
 		var limit := Time.get_ticks_msec() + 30000
