@@ -16,8 +16,6 @@ on:
         description: "Release tag to build and add the .ipa to (empty = only build and test)"
         required: false
         default: ""
-  push:
-    branches: [ios]
 
 permissions:
   contents: read
@@ -143,7 +141,7 @@ jobs:
   # Only this job may change the release, and it only runs once the test has passed.
   publish:
     needs: test
-    if: github.event_name != 'push' && (github.event_name == 'release' || inputs.tag != '')
+    if: github.event_name == 'release' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write

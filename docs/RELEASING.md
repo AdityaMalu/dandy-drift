@@ -9,5 +9,5 @@
 5. **Create a draft release** `vX.Y.Z` with notes and checksums, attach `DandyDrift.exe` and `DandyDrift.apk`, then **publish** it.
 6. Publishing starts two GitHub Actions by itself:
    - **Email testers about a new release**: sends testers the APK link.
-   - **iOS build**: builds and tests the iPhone version, then adds `DandyDrift-iOS.ipa` to the release (about 10-15 minutes later). If the simulator test fails, nothing is added; look at the run's screenshots, fix the problem and run it again with the release's tag.
+   - **iOS build**: builds and tests the iPhone version, then adds `DandyDrift-iOS.ipa` to the release (about 20-25 minutes later). If the simulator test fails, nothing is added; look at the run's screenshots, fix the problem and run it again with the release's tag.
 7. **Upload the AAB** to Play Console.
