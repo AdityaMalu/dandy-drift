@@ -4,6 +4,7 @@ extends CanvasLayer
 const Catalog := preload("res://scripts/catalog.gd")
 const Puff := preload("res://scripts/puff.gd")
 const Vine := preload("res://scripts/vine.gd")
+const Flower := preload("res://scripts/flower.gd")
 
 signal play_pressed
 signal retry_pressed
@@ -12,6 +13,9 @@ signal pause_toggled(paused: bool)
 ## The menu's world picker moved: preview that world's look (owned or not).
 signal world_browsed(id: String)
 signal skin_changed(id: String)
+signal settings_changed
+signal tutorial_wanted
+signal tutorial_skipped
 
 const UI := "res://assets/ui/"
 const INK := Color(0.2, 0.26, 0.33)
@@ -30,7 +34,12 @@ var _coin_label: Label
 var _power_label: Label
 var _breeze_label: Label
 var _menu_best: Label
-var _mute_btn: Button
+var _gear_btn: Button
+var _garden: Control
+var _garden_grid: GridContainer
+var _garden_note: Label
+var _tut_box: Control
+var _tut_label: Label
 var _over_title: Label
 var _over_score: Label
 var _over_stats: Label
@@ -80,12 +89,13 @@ func _ready() -> void:
 	_build_shop()
 	_build_missions()
 	_build_scores()
+	_build_garden()
 	_build_coin_badge()
 	_build_toast()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--notch="):
 			_test_notch = float(a.substr(8))
-	_corners = [[_coin_badge, -1], [_menu_best, -1], [_dist_label.get_parent(), -1], [_mute_btn, 1], [_pause_btn, 1]]
+	_corners = [[_coin_badge, -1], [_menu_best, -1], [_dist_label.get_parent(), -1], [_gear_btn, 1], [_pause_btn, 1]]
 	for c in _corners:
 		c.append_array([c[0].offset_left, c[0].offset_right])
 	get_viewport().size_changed.connect(_fit_notch)
@@ -314,17 +324,21 @@ func _build_menu() -> void:
 	pc.add_child(_play_btn)
 	col.add_child(pc)
 
-	var row := _row(18)
-	var shop := _button("SHOP", "button_rectangle_yellow.png", Vector2(220, 74))
-	shop.add_theme_font_size_override("font_size", 28)
+	var row := _row(14)
+	var shop := _button("SHOP", "button_rectangle_yellow.png", Vector2(196, 74))
+	shop.add_theme_font_size_override("font_size", 25)
 	shop.pressed.connect(open_shop)
 	row.add_child(shop)
-	_missions_btn = _button("MISSIONS", "button_rectangle_blue.png", Vector2(250, 74))
-	_missions_btn.add_theme_font_size_override("font_size", 28)
+	_missions_btn = _button("MISSIONS", "button_rectangle_blue.png", Vector2(246, 74))
+	_missions_btn.add_theme_font_size_override("font_size", 25)
 	_missions_btn.pressed.connect(open_missions)
 	row.add_child(_missions_btn)
-	var scores := _button("SCORES", "button_rectangle_yellow.png", Vector2(220, 74))
-	scores.add_theme_font_size_override("font_size", 28)
+	var garden := _button("GARDEN", "button_rectangle_yellow.png", Vector2(206, 74))
+	garden.add_theme_font_size_override("font_size", 25)
+	garden.pressed.connect(open_garden)
+	row.add_child(garden)
+	var scores := _button("SCORES", "button_rectangle_blue.png", Vector2(206, 74))
+	scores.add_theme_font_size_override("font_size", 25)
 	scores.pressed.connect(open_scores.bind(false))
 	row.add_child(scores)
 	col.add_child(row)
@@ -334,16 +348,19 @@ func _build_menu() -> void:
 	_menu_best.position = Vector2(30, 92)
 	_menu.add_child(_menu_best)
 
-	_mute_btn = _button("", "button_round_depth_gloss.png", Vector2(84, 84))
-	_mute_btn.add_theme_font_size_override("font_size", 22)
-	_mute_btn.pressed.connect(_toggle_mute)
-	_menu.add_child(_mute_btn)
-	_mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_mute_btn.offset_left = -112
-	_mute_btn.offset_right = -24
-	_mute_btn.offset_top = 24
-	_mute_btn.offset_bottom = 112
-	_update_mute_text()
+	_gear_btn = _button("", "button_round_depth_gloss.png", Vector2(84, 84))
+	_gear_btn.tooltip_text = "Settings"
+	_gear_btn.pressed.connect(open_settings)
+	var gear := Gear.new()
+	gear.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	gear.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gear_btn.add_child(gear)
+	_menu.add_child(_gear_btn)
+	_gear_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_gear_btn.offset_left = -112
+	_gear_btn.offset_right = -24
+	_gear_btn.offset_top = 24
+	_gear_btn.offset_bottom = 112
 
 
 func _build_coin_badge() -> void:
@@ -424,19 +441,52 @@ func _build_hud() -> void:
 	_pause_btn.offset_bottom = 98
 	_pause_btn.pressed.connect(func() -> void: set_paused(true))
 
-	_hint = _label("Drag under the puff to draw a vine!", 34, Color.WHITE, 10)
+	_hint = _label("NEW!  Hit the flower in the middle for a perfect bounce", 27, Color.WHITE, 10)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint.offset_top = -150
-	_hint.offset_bottom = -100
-	_hint.offset_left = -500
-	_hint.offset_right = 500
+	_hint.offset_top = -72
+	_hint.offset_bottom = -28
+	_hint.offset_left = -620
+	_hint.offset_right = 620
 	_hud.add_child(_hint)
+
+	_tut_box = Control.new()
+	_tut_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tut_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_tut_box)
+	_tut_label = _label("", 30, Color(1, 0.95, 0.7), 12)
+	_tut_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_tut_label.offset_top = 150
+	_tut_label.offset_left = -610
+	_tut_label.offset_right = 610
+	_tut_box.add_child(_tut_label)
+	var skip := _button("SKIP", "button_rectangle_grey.png", Vector2(150, 58))
+	skip.add_theme_font_size_override("font_size", 22)
+	skip.pressed.connect(func() -> void: tutorial_skipped.emit())
+	_tut_box.add_child(skip)
+	skip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	skip.offset_left = -75
+	skip.offset_right = 75
+	skip.offset_top = 26
+	skip.offset_bottom = 84
+
+
+## The settings button's cog wheel.
+class Gear extends Control:
+	func _draw() -> void:
+		var c := size * 0.5 - Vector2(0, 3)
+		for pass_ in 2:
+			var grow := 3.0 if pass_ == 0 else 0.0
+			var col := Color(0.1, 0.3, 0.1) if pass_ == 0 else Color.WHITE
+			for i in 8:
+				var d := Vector2.from_angle(TAU * i / 8.0)
+				draw_line(c + d * 10.0, c + d * (22.0 + grow), col, 9.0 + grow * 2.0, true)
+			draw_arc(c, 13.0, 0, TAU, 32, col, 9.0 + grow * 2.0, true)
 
 
 func _build_pause() -> void:
 	_pause = _screen()
 	_dim(_pause)
-	var col := _centered_column(_pause, 20)
+	var col := _centered_column(_pause, 16)
 	col.add_child(_label("PAUSED", 80, Color.WHITE, 14))
 	var resume := _button("RESUME")
 	resume.pressed.connect(func() -> void: set_paused(false))
@@ -444,6 +494,9 @@ func _build_pause() -> void:
 	var retry := _button("RETRY", "button_rectangle_yellow.png")
 	retry.pressed.connect(func() -> void: retry_pressed.emit())
 	col.add_child(retry)
+	var settings := _button("SETTINGS", "button_rectangle_blue.png")
+	settings.pressed.connect(open_settings)
+	col.add_child(settings)
 	var menu := _button("MENU", "button_rectangle_blue.png")
 	menu.pressed.connect(func() -> void: menu_pressed.emit())
 	col.add_child(menu)
@@ -602,8 +655,9 @@ func close_panels() -> bool:
 		_over.visible = true
 		_coin_badge.visible = true
 		return true
-	if not (_shop.visible or _missions.visible or _scores.visible):
+	if not (_shop.visible or _missions.visible or _scores.visible or _garden.visible):
 		return false
+	_garden.visible = false
 	_shop.visible = false
 	_missions.visible = false
 	show_menu()
@@ -834,6 +888,123 @@ func _missions_left() -> int:
 		if not m["done"]:
 			n += 1
 	return n
+
+
+# ---------- garden ----------
+
+func _build_garden() -> void:
+	_garden = _screen()
+	_dim(_garden, 0.55)
+	var col := _centered_column(_garden, 14)
+	col.add_child(_label("YOUR GARDEN", 54, Color(1.0, 0.97, 0.82), 14))
+	_garden_note = _label("", 23, Color.WHITE, 7)
+	col.add_child(_garden_note)
+	_garden_grid = GridContainer.new()
+	_garden_grid.columns = 6
+	_garden_grid.add_theme_constant_override("h_separation", 12)
+	_garden_grid.add_theme_constant_override("v_separation", 12)
+	_garden_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_garden_grid)
+	var back := _button("BACK", "button_rectangle_red.png", Vector2(240, 66))
+	back.add_theme_font_size_override("font_size", 28)
+	back.pressed.connect(close_panels)
+	col.add_child(_center(back))
+	_garden.visible = false
+
+
+func open_garden() -> void:
+	_menu.visible = false
+	_garden.visible = true
+	_garden_note.text = "Every run of %d m or more grows a flower.   Found %d of %d" % [Catalog.MIN_FLOWER_M, Save.flower_counts.size(), Catalog.FLOWER_ORDER.size()]
+	_clear(_garden_grid)
+	for id in Catalog.FLOWER_ORDER:
+		var f: Dictionary = Catalog.FLOWERS[id]
+		var count := int(Save.flower_counts.get(id, 0))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0.95) if count > 0 else Color(0.86, 0.9, 0.93, 0.9), 16, Color(0.7, 0.78, 0.86), 5, 10))
+		card.custom_minimum_size = Vector2(178, 214)
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 3)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(150, 124)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fl := Flower.new()
+		fl.kind = id
+		fl.locked = count == 0
+		fl.sway = count > 0
+		fl.position = Vector2(79, 120)
+		holder.add_child(fl)
+		v.add_child(holder)
+		v.add_child(_ink(str(f["name"]) if count > 0 else "???", 17))
+		var how := "Grown  %d" % count
+		if count == 0:
+			how = "Drift %d m" % int(f["min"])
+			if f.has("world"):
+				how += "\nin %s" % Catalog.WORLDS[f["world"]]["name"]
+		var how_l := _ink(how, 14, Color(0.42, 0.47, 0.54))
+		how_l.custom_minimum_size = Vector2(0, 38)
+		v.add_child(how_l)
+		card.add_child(v)
+		_garden_grid.add_child(card)
+
+
+# ---------- settings ----------
+
+func open_settings() -> void:
+	var v := _open_popup()
+	v.add_child(_ink("SETTINGS", 32, Color(0.18, 0.4, 0.2)))
+	v.add_child(_toggle("Sound", "", not Save.muted, func(on: bool) -> void: Sfx.set_muted(not on)))
+	if OS.has_feature("mobile") or Save.is_test_run():
+		v.add_child(_toggle("Vibration", "A light buzz on every bounce.", Save.vibration, func(on: bool) -> void:
+			Save.vibration = on
+			if on:
+				Input.vibrate_handheld(30, 0.7)))
+	v.add_child(_toggle("Battery saver", "Fewer sparkles, and calmer menus.", Save.battery_saver, func(on: bool) -> void: Save.battery_saver = on))
+	var r := _row(16)
+	var how := _button("HOW TO PLAY", "button_rectangle_yellow.png", Vector2(300, 66))
+	how.add_theme_font_size_override("font_size", 23)
+	how.pressed.connect(func() -> void:
+		_close_popup()
+		tutorial_wanted.emit())
+	r.add_child(how)
+	var done := _button("DONE", "button_rectangle_depth_gloss.png", Vector2(240, 66))
+	done.add_theme_font_size_override("font_size", 26)
+	done.pressed.connect(_close_popup)
+	r.add_child(done)
+	v.add_child(r)
+
+
+## A settings line with an ON/OFF button.
+func _toggle(title: String, note: String, on: bool, changed: Callable) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 20)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.add_theme_constant_override("separation", 0)
+	for t in [[title, 25, INK], [note, 16, Color(0.45, 0.5, 0.56)]]:
+		if t[0] != "":
+			var l := _ink(t[0], t[1], t[2])
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			text.add_child(l)
+	r.add_child(text)
+	var b := _button("", "button_rectangle_grey.png", Vector2(140, 62))
+	b.name = title.replace(" ", "")
+	b.add_theme_font_size_override("font_size", 24)
+	var show := func(is_on: bool) -> void:
+		b.text = "ON" if is_on else "OFF"
+		_restyle(b, "button_rectangle_depth_gloss.png" if is_on else "button_rectangle_grey.png")
+	show.call(on)
+	b.pressed.connect(func() -> void:
+		var now_on := b.text != "ON"
+		show.call(now_on)
+		changed.call(now_on)
+		Save.save_data()
+		settings_changed.emit())
+	r.add_child(b)
+	return r
 
 
 # ---------- high scores ----------
@@ -1242,14 +1413,14 @@ func _ask_name() -> void:
 
 
 ## Called when a run ends: sends it when the player has joined, and shows the rank.
-func send_run(world: String, meters: int, coins: int, seconds: int, score: int) -> void:
+func send_run(world: String, meters: int, coins: int, bonus: int, seconds: int, score: int) -> void:
 	_over_rank.text = ""
 	if not Online.available() or score <= 0:
 		return
 	if not Tune.is_default():
 		_over_rank.text = "F1 tuning is changed, so this run stays offline."
 		return
-	Online.keep_run(world, meters, coins, seconds, score)
+	Online.keep_run(world, meters, coins, bonus, seconds, score)
 	if not Online.joined():
 		_over_rank.text = "Tap SCORES to join the online leaderboard!"
 		return
@@ -1277,6 +1448,7 @@ func show_menu() -> void:
 	_shop.visible = false
 	_missions.visible = false
 	_hide_scores()
+	_garden.visible = false
 	_coin_badge.visible = true
 	_menu_best.text = "BEST  %d" % Save.best_score if Save.best_score > 0 else ""
 	_world_idx = maxi(Catalog.WORLD_ORDER.find(Save.world), 0)
@@ -1295,6 +1467,7 @@ func show_hud() -> void:
 	_shop.visible = false
 	_missions.visible = false
 	_hide_scores()
+	_garden.visible = false
 	_coin_badge.visible = false
 	set_hud(0, 0)
 	set_power("")
@@ -1303,6 +1476,12 @@ func show_hud() -> void:
 
 func show_hint(on: bool) -> void:
 	_hint.visible = on
+
+
+## The tutorial's instruction, and its SKIP button.
+func set_tutorial(text: String, on: bool) -> void:
+	_tut_box.visible = on
+	_tut_label.text = text
 
 
 func set_hud(meters: int, coins: int) -> void:
@@ -1334,6 +1513,9 @@ func show_game_over(title: String, score: int, meters: int, coins: int, result: 
 	_over_title.text = title
 	_over_score.text = str(score)
 	_over_stats.text = "%d m   -   %d coins" % [meters, coins]
+	var perfects := int(result.get("perfects", 0))
+	if perfects > 0:
+		_over_stats.text += "   -   %d perfect  +%d" % [perfects, int(result["perfect_points"])]
 	if result.get("best", false):
 		_over_best.text = "NEW BEST!"
 	elif int(result.get("place", 0)) > 1:
@@ -1343,6 +1525,9 @@ func show_game_over(title: String, score: int, meters: int, coins: int, result: 
 	else:
 		_over_best.text = "Best  %d" % Save.best_score
 	var lines: Array = []
+	var flower := str(result.get("flower", ""))
+	if flower != "":
+		lines.append("%s grew in your garden!" % Catalog.FLOWERS[flower]["name"] if not result["new_flower"] else "NEW FLOWER!  %s joined your garden!" % Catalog.FLOWERS[flower]["name"])
 	var bonus := int(result.get("bonus", 0))
 	if bonus > 0:
 		lines.append("+%d bonus coins from Coin Bonus" % bonus)
@@ -1366,16 +1551,6 @@ func toast(text: String) -> void:
 func _update_coins() -> void:
 	if _coin_badge_label != null:
 		_coin_badge_label.text = str(Save.total_coins)
-
-
-func _toggle_mute() -> void:
-	Sfx.set_muted(not Save.muted)
-	_update_mute_text()
-
-
-func _update_mute_text() -> void:
-	_mute_btn.text = "OFF" if Save.muted else "ON"
-	_mute_btn.tooltip_text = "Sound"
 
 
 func _unhandled_input(event: InputEvent) -> void:

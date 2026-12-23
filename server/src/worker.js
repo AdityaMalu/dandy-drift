@@ -3,7 +3,7 @@
 //   GET    /v1/board?world=meadow&period=week|all   top 10, plus your rank and neighbours
 //   POST   /v1/player  {name}                       join, or change your name
 //   DELETE /v1/player                               delete your name and every score
-//   POST   /v1/score   {world, meters, coins, seconds, age}
+//   POST   /v1/score   {world, meters, coins, bonus, seconds, age}
 //   POST   /v1/report  {pid}                        report a player's name
 //
 // A player is a random secret kept on their device and sent as a Bearer token.
@@ -15,6 +15,7 @@ export const WORLDS = ["meadow", "seaside", "snowy"];
 const COIN_POINTS = 5;          // must match COIN_POINTS in scripts/game.gd
 const MAX_SPEED = 37.5;         // m/s: the game's 1500 px/s speed cap at 40 px per metre
 const MAX_COINS_PER_M = 1.2;    // densest coin pattern the game spawns
+const MAX_BONUS_PER_S = 50;     // two perfect bounces a second at the top 25 points each
 const MAX_RUN_S = 6 * 3600;
 const MAX_AGE_S = 14 * 86400;   // runs played offline can be sent up to two weeks later
 const CLOCK_SLACK_S = 30;
@@ -138,8 +139,10 @@ async function addScore(db, id, data, now) {
   const seconds = wholeNumber(data.seconds, MAX_RUN_S);
   const meters = wholeNumber(data.meters, 10_000_000);
   const coins = wholeNumber(data.coins, 10_000_000);
+  const bonus = wholeNumber(data.bonus ?? 0, 10_000_000);  // perfect bounces, since v1.4
   const age = wholeNumber(data.age ?? 0, MAX_AGE_S);
-  if (meters > seconds * MAX_SPEED + 60 || coins > meters * MAX_COINS_PER_M + 40) {
+  if (meters > seconds * MAX_SPEED + 60 || coins > meters * MAX_COINS_PER_M + 40
+      || bonus > seconds * MAX_BONUS_PER_S) {
     throw new HttpError(422, "impossible_run");
   }
   // A run can't take longer than the time since this player's previous one.
@@ -150,7 +153,7 @@ async function addScore(db, id, data, now) {
   if (!player) throw new HttpError(401, "join_first");
   if (last && (now - last.at) / 1000 < Math.max(seconds - CLOCK_SLACK_S, 1)) throw new HttpError(429, "too_fast");
 
-  const score = meters + coins * COIN_POINTS;
+  const score = meters + coins * COIN_POINTS + bonus;
   const at = now - age * 1000;
   const upsert = db.prepare(`
     INSERT INTO scores (world, period, player_id, score, meters, coins, at) VALUES (?, ?, ?, ?, ?, ?, ?)

@@ -12,6 +12,12 @@ var magnet_time := 0.0
 var alive := true
 ## Shop previews: no particle trail, no physics.
 var preview := false
+## Battery saver: no trail, and simpler fluff.
+var low_effects := false:
+	set(on):
+		low_effects = on
+		if _trail != null:
+			_trail.emitting = alive and not preview and not on
 ## Second chance: brief invulnerability, shown as a flicker.
 var invuln_time := 0.0
 
@@ -102,7 +108,7 @@ func reset() -> void:
 	scale = Vector2.ONE
 	rotation = 0.0
 	modulate = Color.WHITE
-	_trail.emitting = not preview
+	_trail.emitting = not preview and not low_effects
 
 
 func squash(normal: Vector2) -> void:
@@ -156,7 +162,7 @@ func _draw() -> void:
 		var dir := Vector2.from_angle(a)
 		var tip := dir * RADIUS * 1.25 * _lens[i]
 		draw_line(dir * 7.0, tip, Color(fluff_col, 0.7), 1.3, true)
-		for k in 5:
+		for k: int in ([1, 3] if low_effects else [0, 1, 2, 3, 4]):
 			var fa := a + (k - 2) * 0.42
 			draw_line(tip, tip + Vector2.from_angle(fa) * 9.5 * _lens[i], Color(fluff_col, 0.8), 1.2, true)
 		draw_circle(tip, 1.8, fluff_col)

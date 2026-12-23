@@ -61,6 +61,15 @@ test("score is worked out by the server and only the best is kept", async () => 
   assert.equal((await board(1, "all")).me.score, 900);
 });
 
+test("perfect bounce bonus counts, within reason", async () => {
+  const { env, join, run } = setup();
+  await join(1, "Sunny");
+  assert.equal((await run(1, 200, { coins: 10, bonus: 75 })).score, 325);
+  env.now += 400e3;
+  assert.equal((await run(1, 200, { bonus: 60000 })).error, "impossible_run");
+  assert.equal((await run(1, 200, { bonus: -5 })).error, "bad_run");
+});
+
 test("impossible runs are refused", async () => {
   const { env, join, run } = setup();
   await join(1, "Sunny");

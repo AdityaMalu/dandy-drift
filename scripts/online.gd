@@ -81,11 +81,11 @@ func set_player_name(new_name: String) -> Dictionary:
 
 ## Remembers a finished run until it has been sent. Only the best unsent run in
 ## each world is kept, so playing offline loses nothing that would rank.
-func keep_run(world: String, meters: int, coins: int, seconds: int, score: int) -> void:
+func keep_run(world: String, meters: int, coins: int, bonus: int, seconds: int, score: int) -> void:
 	var old: Dictionary = _pending.get(world, {})
 	if not old.is_empty() and _age(old) <= MAX_AGE_S and int(old["score"]) >= score:
 		return
-	_pending[world] = {"meters": meters, "coins": coins, "seconds": seconds, "score": score,
+	_pending[world] = {"meters": meters, "coins": coins, "bonus": bonus, "seconds": seconds, "score": score,
 		"at": int(Time.get_unix_time_from_system())}
 	_save()
 
@@ -100,7 +100,7 @@ func send_run(world: String) -> Dictionary:
 		_forget(world, run)
 		return {"ok": false, "error": "nothing"}
 	var r := await _request(HTTPClient.METHOD_POST, "/v1/score", {"world": world,
-		"meters": run["meters"], "coins": run["coins"], "seconds": run["seconds"], "age": _age(run)})
+		"meters": run["meters"], "coins": run["coins"], "bonus": run.get("bonus", 0), "seconds": run["seconds"], "age": _age(run)})
 	if r["ok"] or r["error"] in ["impossible_run", "bad_run", "bad_world"]:
 		_forget(world, run)
 	elif r["error"] == "join_first":
