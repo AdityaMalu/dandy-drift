@@ -62,6 +62,8 @@ The panel works when running from Godot, or in a release build launched with `--
    ```
 
 ### Android
+The released app uses a slim Godot engine without 3D, Vulkan, VR, navigation or physics nodes, which cuts the download by more than half. [`.github/workflows/android-engine.yml`](.github/workflows/android-engine.yml) compiles it on GitHub and plays through the game with it in an Android emulator. To use it, download the run's `android-templates` artifact and set *Custom Template → Release* to its `android_release.apk`. Godot's standard template works too; the app is just bigger.
+
 1. Install the Android SDK (command-line tools, `platform-tools`, `build-tools` 36.x, `platforms;android-36`) and a JDK 17+.
 2. In Godot, set *Editor Settings → Export → Android → Android SDK Path* and *Java SDK Path*.
 3. Signing: supply your own release keystore with the environment variables
@@ -105,7 +107,7 @@ The server is a small Cloudflare Worker in [`server/`](server/README.md). Its ad
 
 ## Testing
 - `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all three worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
-- `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings and the tutorial.
+- `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings and the tutorial. Add `--https-check` to also read the live leaderboard over a secure connection.
 - `node server/dev/dev.mjs --seed`, then `godot --path . -- --scores-test=<folder> --server=http://127.0.0.1:8787`, plays through the high score screens against a local server.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
 

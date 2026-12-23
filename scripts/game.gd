@@ -1671,6 +1671,12 @@ func _run_features_test() -> void:
 			await tree.physics_frame
 	check.call("tutorial finishes and is remembered", _tut_step == 0 and Save.tutorial_done and state == State.PLAY)
 	check.call("following it gives perfect bounces (%d)" % _perfects, _perfects >= 3)
+	if "--https-check" in OS.get_cmdline_user_args():
+		# Reads the live leaderboard, to prove this engine can make secure connections.
+		Online.url = Online.SERVER_URL
+		var live: Dictionary = await Online.board("meadow", "week")
+		Online.url = ""
+		check.call("secure connection to the live leaderboard", live["ok"])
 	results.append("FEATURES TEST " + ("PASSED" if fails.is_empty() else "FAILED (%d)" % fails.size()))
 	print(results[-1])
 	var out := FileAccess.open(_shot_dir.path_join("result.txt"), FileAccess.WRITE)
