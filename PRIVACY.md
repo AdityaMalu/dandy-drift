@@ -28,7 +28,7 @@ The app saves your progress (scores, coins, unlocked items, missions and setting
 ## What the app does not do
 - No ads, analytics, crash reporting or tracking.
 - No email, phone number or sign-in.
-- No access to your location, camera, contacts, microphone or files. The Android app's only permission is internet access, for the leaderboard.
+- No access to your location, camera, contacts, microphone or files. The Android app's only permission is internet access, for the leaderboard. The iPhone app asks for none.
 
 ## Children
 The leaderboard asks for no personal details, suggests made-up names, filters rude ones, and has no chat. Children should ask a parent before joining it.

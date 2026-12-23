@@ -11,7 +11,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 - **Android:** download `DandyDrift.apk` from [Releases](../../releases) on your phone and open it.
   Android will ask you to allow installs from your browser or file manager the first time ("Install unknown apps").
   Its only permission is internet access, for the optional leaderboard, and it runs on any ARM phone with Android 7 or newer.
-- **iOS:** coming later (needs a Mac to build).
+- **iPhone and iPad (iOS 15+):** download `DandyDrift-iOS.ipa` from [Releases](../../releases). It is not on the App Store and not signed by Apple, so you install it from a computer with a sideloading tool such as [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), using your own free Apple ID. Apple makes apps installed this way expire after 7 days; refresh them with the same tool.
 - **From source:** install Godot 4.8, open `project.godot`, and press **F5**.
 
 ## How to play
@@ -65,6 +65,10 @@ The panel works when running from Godot, or in a release build launched with `--
 4. `godot --headless --path . --export-release "Android" build/android/DandyDrift.apk`
 
 On Android, the back button pauses a run, and the game auto-pauses when you switch apps.
+
+### iOS
+No Mac needed: [`.github/workflows/ios.yml`](.github/workflows/ios.yml) builds the app on GitHub's Macs whenever a release is published, plays through it in an iPhone simulator, and adds `DandyDrift-iOS.ipa` to the release. Start it by hand from *Actions → iOS build → Run workflow*.
+On your own Mac: export the **iOS** preset (it creates an Xcode project), open it in Xcode, choose your team and run it on your device.
 
 ### Google Play (AAB)
 The **Android Play Store** preset builds a signed Android App Bundle with Gradle (it needs the Android build template in `android/build`, which Godot installs from *Project → Install Android Build Template*).
