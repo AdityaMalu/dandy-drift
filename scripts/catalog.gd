@@ -80,6 +80,38 @@ const SKINS := {
 		"fluff": Color(1, 1, 1), "trail": Color(1, 1, 1, 0.85), "core": Color(0.66, 0.45, 0.25), "rainbow": true},
 }
 
+## Garden flowers. A run of at least MIN_FLOWER_M grows one: longer runs, rarer flowers.
+## "world" flowers only grow in that world.
+const MIN_FLOWER_M := 20
+const FLOWER_ORDER := ["daisy", "buttercup", "poppy", "tulip", "bluebell", "sunflower",
+	"rose", "moonflower", "golden", "seapink", "snowdrop", "rainbow"]
+const FLOWERS := {
+	"daisy": {"name": "Daisy", "min": 20, "shape": "round", "petals": 9, "size": 15.0, "height": 44.0,
+		"color": Color(1, 1, 1), "center": Color(1.0, 0.8, 0.2)},
+	"buttercup": {"name": "Buttercup", "min": 100, "shape": "round", "petals": 5, "size": 14.0, "height": 48.0,
+		"color": Color(1.0, 0.86, 0.2), "center": Color(0.9, 0.62, 0.1)},
+	"poppy": {"name": "Poppy", "min": 200, "shape": "round", "petals": 4, "size": 17.0, "height": 60.0,
+		"color": Color(0.93, 0.27, 0.22), "center": Color(0.2, 0.13, 0.16)},
+	"tulip": {"name": "Tulip", "min": 300, "shape": "tulip", "size": 15.0, "height": 58.0,
+		"color": Color(1.0, 0.5, 0.66), "center": Color(0.86, 0.32, 0.5)},
+	"bluebell": {"name": "Bluebell", "min": 450, "shape": "bell", "height": 66.0,
+		"color": Color(0.42, 0.48, 0.95), "center": Color(0.93, 0.95, 1.0)},
+	"sunflower": {"name": "Sunflower", "min": 600, "shape": "round", "petals": 14, "size": 24.0, "height": 88.0,
+		"color": Color(1.0, 0.76, 0.12), "center": Color(0.42, 0.26, 0.13)},
+	"rose": {"name": "Rose", "min": 800, "shape": "rose", "size": 17.0, "height": 70.0,
+		"color": Color(0.88, 0.15, 0.32), "center": Color(0.62, 0.06, 0.2)},
+	"moonflower": {"name": "Moonflower", "min": 1100, "shape": "round", "petals": 6, "size": 21.0, "height": 76.0,
+		"color": Color(0.8, 0.74, 1.0), "center": Color(1.0, 0.97, 0.7)},
+	"golden": {"name": "Golden Puff", "min": 1500, "shape": "puff", "size": 20.0, "height": 74.0,
+		"color": Color(1.0, 0.8, 0.22), "center": Color(0.62, 0.4, 0.12)},
+	"seapink": {"name": "Sea Pink", "min": 150, "world": "seaside", "shape": "round", "petals": 11, "size": 16.0, "height": 40.0,
+		"color": Color(1.0, 0.56, 0.78), "center": Color(1.0, 0.76, 0.88)},
+	"snowdrop": {"name": "Snowdrop", "min": 150, "world": "snowy", "shape": "bell", "height": 46.0,
+		"color": Color(1, 1, 1), "center": Color(0.45, 0.78, 0.4)},
+	"rainbow": {"name": "Rainbow Puff", "min": 2500, "shape": "puff", "rainbow": true, "size": 24.0, "height": 84.0,
+		"color": Color(1, 1, 1), "center": Color(0.5, 0.34, 0.2)},
+}
+
 ## One-run boosts you stock up on.
 const SECOND_CHANCE_COST := 150
 const SECOND_CHANCE_MAX := 5

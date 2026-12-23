@@ -11,6 +11,7 @@ const Decor := preload("res://scripts/decor.gd")
 const GameUI := preload("res://scripts/ui.gd")
 const TunePanel := preload("res://scripts/tune_panel.gd")
 const Catalog := preload("res://scripts/catalog.gd")
+const Flower := preload("res://scripts/flower.gd")
 
 ## Feel values (gravity, bounce, speeds...) live in the Tune autoload (F1 panel).
 const GROUND_Y := 640.0
@@ -19,6 +20,9 @@ const PX_PER_M := 40.0
 const PUFF_SCREEN_X := 330.0
 const WALL_PAD := 6.0
 const COIN_POINTS := 5
+const PERFECT_POINTS := 5         # times the streak
+const PERFECT_MAX_STREAK := 5
+const PERFECT_BOOST := 1.12       # a perfect bounce leaves this much faster
 
 var state: int = State.MENU
 var puff: Node2D
@@ -42,6 +46,7 @@ var _cam_left := 0.0  # world x of the screen's left edge = the bouncy wall
 var _max_x := 0.0
 var _tune_panel: CanvasLayer
 var _test_mode := false
+var _features_test := false
 var _promo_dir := ""
 var _ceiling_cue: Node2D
 var _backdrop: Node2D
@@ -123,6 +128,57 @@ class RecordFlag extends Node2D:
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.92, 0.5))
 
 
+## Tutorial: a dashed vine with a finger drawing it, over and over.
+class GhostVine extends Node2D:
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	var _t := 0.0
+
+	func aim(from: Vector2, to: Vector2) -> void:
+		a = from
+		b = to
+		_t = 0.0
+
+	func _process(delta: float) -> void:
+		if visible:
+			_t += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		var k := clampf(fmod(_t, 1.7) / 1.1, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		var n := 12
+		for i in n:
+			draw_line(a.lerp(b, (i + 0.15) / n), a.lerp(b, (i + 0.7) / n), Color(1, 1, 1, 0.55), 6.0, true)
+		var tip := a.lerp(b, k)
+		draw_line(a, tip, Color(0.45, 0.85, 0.3, 0.9), 11.0, true)
+		var c := (a + b) * 0.5
+		var size := 1.0 + sin(_t * 6.0) * 0.12
+		for i in 5:
+			draw_circle(c + Vector2.from_angle(TAU * i / 5.0 - PI / 2) * 8.5 * size, 6.5 * size, Color(1.0, 0.72, 0.85), true, -1.0, true)
+		draw_circle(c, 5.0 * size, Color(1.0, 0.82, 0.25), true, -1.0, true)
+		draw_circle(tip, 26.0, Color(1, 1, 1, 0.35), true, -1.0, true)
+		draw_circle(tip, 15.0, Color(1, 1, 1, 0.95), true, -1.0, true)
+
+
+const TUTORIAL := [
+	"Drag your finger under Dandy to draw a vine!",
+	"Hit the flower in the middle for a PERFECT bounce!",
+	"Slope it down to the right to launch forward!",
+]
+var _tut_step := 0                # 1-3 while teaching, 0 = off
+var _tut_frozen := false          # the world waits for the player to draw
+var _tut_drawn := false           # the vine in play answers the current step
+var _ghost: Node2D
+
+var _streak := 0                  # perfect bounces in a row, up to PERFECT_MAX_STREAK
+var _perfects := 0
+var _bonus := 0
+var _flower := ""                 # what this run grew
+var _garden_on := false           # the menu shows the garden, runs don't
+var _next_flower_x := 0.0
+var _flower_i := 0
+
 const MIN_FLAG_M := 25            # too close to the start to be worth a flag
 var _record_m := 0                # the flag's distance this run, 0 = none or passed
 var _run_time := 0.0
@@ -150,6 +206,9 @@ func _ready() -> void:
 			_test_mode = true
 		if a.begins_with("--scores-test="):
 			_shot_dir = a.substr(14)
+		if a.begins_with("--features-test="):
+			_shot_dir = a.substr(16)
+			_features_test = true
 		if a.begins_with("--promo="):
 			_promo_dir = a.substr(8)
 
@@ -167,6 +226,10 @@ func _ready() -> void:
 	_fx_layer = Node2D.new()
 	_fx_layer.z_index = 5
 	add_child(_fx_layer)
+	_ghost = GhostVine.new()
+	_ghost.z_index = 6
+	_ghost.visible = false
+	add_child(_ghost)
 	_ceiling_cue = CeilingCue.new()
 	_ceiling_cue.z_index = 4
 	add_child(_ceiling_cue)
@@ -189,6 +252,12 @@ func _ready() -> void:
 	ui.menu_pressed.connect(go_menu)
 	ui.pause_toggled.connect(_on_pause_toggled)
 	ui.world_browsed.connect(_on_world_browsed)
+	ui.settings_changed.connect(_apply_settings)
+	ui.tutorial_wanted.connect(func() -> void:
+		Save.tutorial_done = false
+		Save.select_world("meadow")
+		start_game())
+	ui.tutorial_skipped.connect(_end_tutorial)
 	ui.skin_changed.connect(func(id: String) -> void: puff.set_skin(id))
 
 	_tune_panel = TunePanel.new()
@@ -203,6 +272,8 @@ func _ready() -> void:
 		_run_physics_test()
 	elif _promo_dir != "":
 		_run_promo()
+	elif _features_test:
+		_run_features_test()
 	elif _shot_dir != "":
 		_run_scores_test()
 
@@ -295,6 +366,15 @@ func _reset_world() -> void:
 	_revived = false
 	_run_time = 0.0
 	_record_m = 0
+	_streak = 0
+	_perfects = 0
+	_bonus = 0
+	_flower = ""
+	_tut_step = 0
+	_tut_frozen = false
+	_tut_drawn = false
+	_ghost.visible = false
+	_flower_i = 0
 	_breeze = 0.0
 	_breeze_goal = 0.0
 	_breeze_t = _rng.randf_range(3.0, 5.0)
@@ -310,20 +390,24 @@ func _reset_world() -> void:
 	cam.reset_smoothing()
 	_next_chunk_x = 1100.0
 	_next_decor_x = cam.position.x - _view_w()
+	_next_flower_x = cam.position.x - _view_w() * 0.5
 	_spawn_decor_until(cam.position.x + _view_w())
 
 
 func go_menu() -> void:
 	get_tree().paused = false
+	_garden_on = true
 	_apply_world(Save.world)
 	_reset_world()
 	state = State.MENU
+	_apply_settings()
 	ui.show_menu()
 	Sfx.play_music("menu")
 
 
 func start_game() -> void:
 	get_tree().paused = false
+	_garden_on = false
 	_apply_world(Save.world)
 	_reset_world()
 	state = State.PLAY
@@ -337,7 +421,10 @@ func start_game() -> void:
 	vine.set_end(Vector2(560, 600), 1000.0)
 	_plant_record_flag()
 	ui.show_hud()
-	ui.show_hint(true)
+	ui.show_hint(Save.tutorial_done and not Save.knows_perfect)
+	_tut_step = 0 if Save.tutorial_done else 1
+	ui.set_tutorial("", _tut_step > 0)
+	_apply_settings()
 	Sfx.play("start", -4.0)
 	Sfx.play_music("game")
 
@@ -364,6 +451,7 @@ func _on_pause_toggled(p: bool) -> void:
 	if state != State.PLAY and p:
 		return
 	get_tree().paused = p or _tune_panel.is_open()
+	_apply_settings()
 	if p:
 		drawing = false
 
@@ -380,6 +468,7 @@ func _die(title: String, plant: bool) -> void:
 		return
 	state = State.DYING
 	_dying_t = 0.0
+	_buzz(70, 0.8)
 	_death_title = title
 	drawing = false
 	ui.show_hint(false)
@@ -389,8 +478,13 @@ func _die(title: String, plant: bool) -> void:
 	_burst(at, "res://assets/fx/star_04.png", 10, Color(1, 1, 0.85, 0.9), 200.0, 0.8, 0.05, 0.1, Vector2(0, 200))
 	puff.hide_puff()
 	_ceiling_cue.alpha = 0.0
-	if plant:
+	# The run grows a flower, right where Dandy (or its seeds) came down.
+	_flower = Save.pick_flower(_meters, _world_id)
+	if _flower != "":
+		_plant_flower(_flower, Vector2(at.x, GROUND_Y + 8), 0.25 if plant else 0.8)
+	elif plant:
 		_plant_sprout(Vector2(at.x, GROUND_Y + 8))
+	if plant:
 		Sfx.play("plant")
 	else:
 		Sfx.play("pop")
@@ -419,6 +513,14 @@ func _try_second_chance(plant: bool) -> bool:
 	return true
 
 
+func _plant_flower(kind: String, at: Vector2, delay: float) -> void:
+	var f := Flower.new()
+	f.kind = kind
+	f.position = at
+	_fx_layer.add_child(f)
+	f.grow(delay)
+
+
 func _plant_sprout(at: Vector2) -> void:
 	var s := Sprite2D.new()
 	s.texture = _t2d("res://assets/world/plant.png")
@@ -433,10 +535,13 @@ func _plant_sprout(at: Vector2) -> void:
 
 func _finish_run() -> void:
 	state = State.OVER
-	var score := _meters + _coins * COIN_POINTS
-	var result := Save.record_run(score, {"coins": _coins, "meters": _meters, "bounces": _bounces, "powers": _powers})
+	_apply_settings()
+	var score := _meters + _coins * COIN_POINTS + _bonus
+	var result := Save.record_run(score, {"coins": _coins, "meters": _meters, "bounces": _bounces, "powers": _powers, "flower": _flower})
+	result["perfects"] = _perfects
+	result["perfect_points"] = _bonus
 	ui.show_game_over(_death_title, score, _meters, _coins, result)
-	ui.send_run(_world_id, _meters, _coins, ceili(_run_time), score)
+	ui.send_run(_world_id, _meters, _coins, _bonus, ceili(_run_time), score)
 	Sfx.play("new_best" if result["best"] or result["world_best"] else "game_over", -2.0)
 
 
@@ -488,6 +593,8 @@ func _menu_update(delta: float) -> void:
 
 
 func _play_update(delta: float) -> void:
+	if _tut_step > 0 and _update_tutorial():
+		return
 	var steps := 4
 	for i in steps:
 		# The screen scrolls forward on its own; its left edge is a bouncy wall.
@@ -601,12 +708,15 @@ func _bounce(n: Vector2) -> void:
 	var bmin := Tune.v("bounce_min") * float(_world["bounce_mul"])
 	if out < bmin:
 		v += n * (bmin - out)
+	var perfect: bool = vine.is_middle(puff.position)
+	if perfect:
+		v *= PERFECT_BOOST
 	var cap := Tune.v("max_speed")
 	if v.length() > cap:
 		v = v.normalized() * cap
 	puff.velocity = v
 	if _test_mode:
-		print("BOUNCE normal=", n.snappedf(0.01), " v_in=", v_in.snappedf(1), " v_out=", v.snappedf(1))
+		print("BOUNCE normal=", n.snappedf(0.01), " v_in=", v_in.snappedf(1), " v_out=", v.snappedf(1), " perfect=", perfect)
 	puff.position = vine.closest_point(puff.position) + n * (Puff.RADIUS + Vine.HALF_W + 1.0)
 	puff.squash(n)
 	_burst(puff.position - n * 18.0, "res://assets/fx/circle_05.png", 10, Color(1, 1, 1, 0.9), 160.0, 0.7, 0.025, 0.05, Vector2(0, -40))
@@ -615,8 +725,133 @@ func _bounce(n: Vector2) -> void:
 	vine = null
 	drawing = false
 	_bounces += 1
-	ui.show_hint(false)
-	Sfx.play("bounce", -3.0)
+	if perfect:
+		_perfect_bounce(n)
+	else:
+		_streak = 0
+		Sfx.play("bounce", -3.0)
+		_buzz(12, 0.35)
+	ui.show_hint(_tut_step == 0 and not Save.knows_perfect)
+	if _tut_step > 0 and _tut_drawn:
+		_tut_drawn = false
+		_tut_step += 1
+		if _tut_step > TUTORIAL.size():
+			_end_tutorial()
+			ui.toast("You've got it!")
+
+
+## Hitting the middle of a vine: more height, and points that grow with the streak.
+func _perfect_bounce(n: Vector2) -> void:
+	_streak = mini(_streak + 1, PERFECT_MAX_STREAK)
+	_perfects += 1
+	Save.knows_perfect = true
+	var points := PERFECT_POINTS * _streak
+	_bonus += points
+	Sfx.play("bounce", -2.0, 1.0 + _streak * 0.07, 0.0)
+	Sfx.play("select", -5.0, 0.9 + _streak * 0.12, 0.0)
+	_buzz(28, 0.7)
+	_burst(puff.position - n * 20.0, "res://assets/fx/star_04.png", 14, Color(1, 0.9, 0.45), 300.0, 0.6, 0.05, 0.1, Vector2(0, 250))
+	var l := Label.new()
+	l.text = "PERFECT!  +%d" % points if _streak < 2 else "PERFECT x%d  +%d" % [_streak, points]
+	l.add_theme_font_override("font", load("res://assets/font/KenneyFuture.ttf"))
+	l.add_theme_font_size_override("font_size", 24 + _streak * 2)
+	l.add_theme_color_override("font_color", Color(1, 0.92, 0.45))
+	l.add_theme_color_override("font_outline_color", Color(0.12, 0.25, 0.38))
+	l.add_theme_constant_override("outline_size", 9)
+	l.position = puff.position + Vector2(34, 6)
+	_fx_layer.add_child(l)
+	var tw := create_tween()
+	tw.tween_property(l, "position:y", l.position.y - 70.0, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.3).set_delay(0.6)
+	tw.tween_callback(l.queue_free)
+
+
+# ---------------- comfort: vibration and battery ----------------
+
+func _buzz(ms: int, strength: float) -> void:
+	if Save.vibration and OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms, strength)
+
+
+## Menus don't need 60 frames a second, and the game itself never needs more:
+## its physics runs at 60. Computers are left alone unless battery saver is on.
+func _apply_settings() -> void:
+	puff.low_effects = Save.battery_saver
+	if not (OS.has_feature("mobile") or Save.battery_saver):
+		Engine.max_fps = 0
+	elif state == State.PLAY and not get_tree().paused or state == State.DYING:
+		Engine.max_fps = 60
+	else:
+		Engine.max_fps = 30
+
+
+# ---------------- tutorial ----------------
+
+## Freezes the world when Dandy needs a vine, and shows how to draw it. Returns
+## true while frozen.
+func _update_tutorial() -> bool:
+	if not _tut_frozen:
+		if puff.velocity.y > 60.0 and puff.position.y > 290.0 and not _will_catch():
+			_tut_frozen = true
+			_tut_drawn = false
+			var arm := Vector2(105, 34) if _tut_step == 3 else Vector2(105, 0)
+			# Dandy touches the vine side-on, so the middle lies along the vine's normal.
+			var down := Vector2(-arm.y, arm.x).normalized()
+			var at := _path_point(minf(puff.position.y + 135.0, GROUND_Y - 60.0)) + down * (Puff.RADIUS + Vine.HALF_W)
+			_ghost.aim(at - arm, at + arm)
+			_ghost.visible = true
+			ui.set_tutorial(TUTORIAL[_tut_step - 1], true)
+		return _tut_frozen
+	if vine == null or not is_instance_valid(vine) or drawing:
+		return true
+	if _will_catch():
+		_tut_frozen = false
+		_tut_drawn = true
+		_ghost.visible = false
+		ui.set_tutorial("", true)
+		return false
+	ui.set_tutorial("Not quite! Draw it right under Dandy.", true)
+	vine.fade()
+	vine = null
+	return true
+
+
+func _end_tutorial() -> void:
+	_tut_step = 0
+	_tut_frozen = false
+	_ghost.visible = false
+	ui.set_tutorial("", false)
+	Save.tutorial_done = true
+	Save.save_data()
+
+
+## Where Dandy will be when it has fallen to this height.
+func _path_point(y: float) -> Vector2:
+	var pos: Vector2 = puff.position
+	var v: Vector2 = puff.velocity
+	for i in 240:
+		if pos.y >= y:
+			break
+		v.y = minf(v.y + Tune.v("gravity") / 120.0, Tune.v("max_fall"))
+		pos += v / 120.0
+	return pos
+
+
+## Will the vine in play catch Dandy before the ground does?
+func _will_catch() -> bool:
+	if vine == null or not is_instance_valid(vine) or not vine.collidable:
+		return false
+	var pos: Vector2 = puff.position
+	var v: Vector2 = puff.velocity
+	for i in 240:
+		v.y = minf(v.y + Tune.v("gravity") / 120.0, Tune.v("max_fall"))
+		pos += v / 120.0
+		var n: Vector2 = vine.contact_normal(pos, Puff.RADIUS)
+		if n != Vector2.ZERO and v.dot(n) < 0.0:
+			return true
+		if pos.y > GROUND_Y:
+			break
+	return false
 
 
 func _update_camera(delta: float) -> void:
@@ -720,6 +955,19 @@ func _spawn_decor_until(limit_x: float) -> void:
 		node.position = Vector2(_next_decor_x, GROUND_Y + 12.0)
 		_decor_layer.add_child(node)
 		_next_decor_x += float(res[1]) + _rng.randf_range(40.0, 260.0)
+	# The menu strolls through the player's garden, newest flowers first.
+	while _garden_on and not Save.garden.is_empty() and _next_flower_x < limit_x:
+		var f := Flower.new()
+		f.kind = Save.garden[Save.garden.size() - 1 - _flower_i]
+		f.position = Vector2(_next_flower_x, GROUND_Y + 8.0)
+		f.scale = Vector2.ONE * _rng.randf_range(0.9, 1.15)
+		f.z_index = 1
+		_decor_layer.add_child(f)
+		_next_flower_x += _rng.randf_range(44.0, 84.0)
+		_flower_i += 1
+		if _flower_i >= Save.garden.size():
+			_flower_i = 0
+			_next_flower_x += 260.0
 
 
 func _spawn_chunk(x0: float) -> float:
@@ -902,6 +1150,7 @@ func _update_entities(delta: float) -> void:
 
 func _collect_coin(e: Node2D) -> void:
 	e.collect()
+	_buzz(6, 0.2)
 	_coins += 1
 	_coin_streak = mini(_coin_streak + 1, 12)
 	_coin_streak_t = 0.6
@@ -941,6 +1190,8 @@ func _cleanup() -> void:
 
 func _burst(pos: Vector2, tex: String, amount: int, color: Color, speed: float, life: float,
 		smin: float, smax: float, grav: Vector2) -> void:
+	if Save.battery_saver:
+		amount = maxi(amount / 3, 2)
 	var p := CPUParticles2D.new()
 	p.texture = _t2d(tex)
 	p.one_shot = true
@@ -1178,11 +1429,12 @@ func _run_scores_test() -> void:
 		results.append(("ok    " if good else "FAIL  ") + what)
 		print(results[-1])
 		return 0 if good else 1
-	var finish := func(meters: int, coins: int) -> void:
+	var finish := func(meters: int, coins: int, bonus := 0) -> void:
 		start_game()
 		state = State.OVER
 		_meters = meters
 		_coins = coins
+		_bonus = bonus
 		_run_time = 25.0
 		_finish_run()
 	if OS.has_feature("mobile"):
@@ -1235,7 +1487,7 @@ func _run_scores_test() -> void:
 
 	# A better run climbs, even though the server only trusts metres and coins.
 	await tree.create_timer(1.1).timeout
-	finish.call(700, 60)
+	finish.call(700, 45, 75)
 	await settle.call()
 	await _shot("s4_over_ranked")
 	b = await Online.board("meadow", "week")
@@ -1299,3 +1551,129 @@ func _run_scores_test() -> void:
 	out.store_string("\n".join(results) + "\n")
 	out.close()
 	tree.quit(fails)
+
+
+## --features-test=<folder>: perfect bounces, the garden, settings and the tutorial.
+func _run_features_test() -> void:
+	var tree := get_tree()
+	var fails: Array = []
+	var results: PackedStringArray = []
+	var check := func(what: String, good: bool) -> void:
+		results.append(("ok    " if good else "FAIL  ") + what)
+		print(results[-1])
+		if not good:
+			fails.append(what)
+	# Drops Dandy on a flat vine, this far from its middle.
+	var drop := func(off: float) -> void:
+		puff.position = Vector2(_cam_left + 480.0, 330.0)
+		puff.velocity = Vector2(0, 300)
+		var c: Vector2 = puff.position + Vector2(-off, 60)
+		_test_vine(c - Vector2(120, 0), c + Vector2(120, 0))
+		var before := _bounces
+		var limit := Time.get_ticks_msec() + 5000
+		while _bounces == before and Time.get_ticks_msec() < limit:
+			await tree.physics_frame
+
+	# Perfect bounces.
+	await tree.create_timer(0.3).timeout
+	start_game()
+	await drop.call(70.0)
+	check.call("off-centre bounce is not perfect", _perfects == 0 and _bounces == 1)
+	var plain: float = -puff.velocity.y
+	await drop.call(0.0)
+	check.call("middle bounce is perfect", _perfects == 1 and _bonus == 5)
+	check.call("perfect bounces higher", -puff.velocity.y > plain * 1.05)
+	await drop.call(-8.0)
+	await tree.create_timer(0.12).timeout
+	await _shot("f1_perfect")
+	check.call("streak pays more", _streak == 2 and _bonus == 15)
+	for i in 5:
+		await drop.call(4.0)
+	check.call("streak stops at x5", _streak == 5 and _bonus == 15 + 15 + 20 + 25 * 3)
+	await drop.call(60.0)
+	check.call("a miss ends the streak", _streak == 0 and _perfects == 7)
+
+	# The run grows a flower.
+	_max_x = _start_x + 250.0 * PX_PER_M
+	_meters = 250
+	_run_time = 60.0
+	puff.position = Vector2(_cam_left + 420.0, 560.0)
+	_die("Planted!", true)
+	check.call("250 m grows a poppy", _flower == "poppy")
+	while state != State.OVER:
+		await tree.create_timer(0.1).timeout
+	await tree.create_timer(0.3).timeout
+	await _shot("f2_over_flower")
+	check.call("flower is in the garden", Save.garden == ["poppy"] and Save.flower_counts == {"poppy": 1})
+	check.call("bonus is in the score", Save.runs[0]["score"] == 250 + _coins * COIN_POINTS + 125)
+	check.call("too short grows nothing", Save.pick_flower(19, "meadow") == "")
+	check.call("new kinds come first", Save.pick_flower(250, "meadow") == "buttercup")
+	check.call("snowdrops only in the snow", Save.pick_flower(160, "snowy") == "snowdrop" and Save.pick_flower(160, "meadow") != "snowdrop")
+	for i in 40:
+		Save.plant(Save.pick_flower([60, 150, 260, 500, 700, 1200][i % 6], ["meadow", "seaside", "snowy"][i % 3]))
+	go_menu()
+	await tree.create_timer(0.4).timeout
+	await _shot("f3_menu_garden")
+	ui.open_garden()
+	await tree.create_timer(0.3).timeout
+	await _shot("f4_garden_book")
+	ui.close_panels()
+
+	# Settings.
+	ui.open_settings()
+	await tree.create_timer(0.3).timeout
+	await _shot("f5_settings")
+	var saver: Button = ui._popup.find_child("Batterysaver", true, false)
+	saver.pressed.emit()
+	check.call("battery saver on: calm menu", Save.battery_saver and Engine.max_fps == 30 and puff.low_effects)
+	ui.close_panels()
+	start_game()
+	check.call("battery saver on: game stays smooth", Engine.max_fps == 60)
+	await tree.create_timer(0.8).timeout
+	await _shot("f6_low_effects")
+	ui.set_paused(true)
+	check.call("paused: calm again", Engine.max_fps == 30)
+	await tree.create_timer(0.2).timeout
+	await _shot("f7_pause")
+	ui.open_settings()
+	ui._popup.find_child("Batterysaver", true, false).pressed.emit()
+	var sound: Button = ui._popup.find_child("Sound", true, false)
+	sound.pressed.emit()
+	var was_muted := Save.muted
+	sound.pressed.emit()
+	check.call("sound switch works", was_muted and not Save.muted)
+	check.call("battery saver off again", not Save.battery_saver and not puff.low_effects)
+	check.call("back closes settings, not the game", ui.close_panels() and ui.is_pause_open())
+
+	# The tutorial, from a new player's first PLAY.
+	Save.tutorial_done = false
+	start_game()
+	for step in 3:
+		var limit := Time.get_ticks_msec() + 9000
+		while not _tut_frozen and Time.get_ticks_msec() < limit:
+			await tree.physics_frame
+		check.call("tutorial step %d waits" % (step + 1), _tut_frozen and _tut_step == step + 1)
+		await tree.create_timer(0.9).timeout
+		await _shot("f8_tutorial_%d" % (step + 1))
+		if step == 0:
+			var at: Vector2 = puff.position
+			_begin_vine(at + Vector2(300, -200))
+			_drag_vine(at + Vector2(420, -200))
+			_end_vine()
+			await tree.create_timer(0.2).timeout
+			check.call("a useless vine doesn't count", _tut_frozen and vine == null and puff.position == at)
+		_begin_vine(_ghost.a)
+		_drag_vine(_ghost.b)
+		_end_vine()
+		var before := _bounces
+		limit = Time.get_ticks_msec() + 5000
+		while _bounces == before and Time.get_ticks_msec() < limit:
+			await tree.physics_frame
+	check.call("tutorial finishes and is remembered", _tut_step == 0 and Save.tutorial_done and state == State.PLAY)
+	check.call("following it gives perfect bounces (%d)" % _perfects, _perfects >= 3)
+	results.append("FEATURES TEST " + ("PASSED" if fails.is_empty() else "FAILED (%d)" % fails.size()))
+	print(results[-1])
+	var out := FileAccess.open(_shot_dir.path_join("result.txt"), FileAccess.WRITE)
+	out.store_string("\n".join(results) + "\n")
+	out.close()
+	tree.quit(fails.size())

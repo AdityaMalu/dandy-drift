@@ -28,6 +28,16 @@ var skin: String = "classic"
 var skins_owned: Array = ["classic"]
 var second_chances: int = 0
 
+## The garden: the newest flowers in planting order, and how many of each ever grew.
+const MAX_GARDEN := 60
+var garden: Array = []
+var flower_counts: Dictionary = {}
+
+var vibration: bool = true
+var battery_saver: bool = false
+var tutorial_done: bool = false
+var knows_perfect: bool = false       # has ever made a perfect bounce
+
 var missions: Array = []              # [{kind, text, target, reward, progress, done}]
 var missions_date: String = ""
 
@@ -39,7 +49,7 @@ func is_test_run() -> bool:
 	for a in OS.get_cmdline_user_args():
 		if a == "--physics-test":
 			return true
-		for prefix in ["--autoshot=", "--promo=", "--scores-test="]:
+		for prefix in ["--autoshot=", "--promo=", "--scores-test=", "--features-test="]:
 			if a.begins_with(prefix):
 				return true
 	return false
@@ -55,6 +65,7 @@ func _ready() -> void:
 			test_coins = int(a.substr(8))
 	if _path == TEST_PATH:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+		tutorial_done = true
 		if test_coins >= 0:
 			total_coins = test_coins
 	else:
@@ -75,6 +86,17 @@ func load_data() -> void:
 		# Saves from before the high score list only remember the best score.
 		runs.append({"score": best_score, "meters": -1, "coins": -1, "world": "", "date": ""})
 	muted = bool(c.get_value("settings", "muted", false))
+	vibration = bool(c.get_value("settings", "vibration", true))
+	battery_saver = bool(c.get_value("settings", "battery_saver", false))
+	# People who already play don't need the tutorial.
+	tutorial_done = bool(c.get_value("player", "tutorial_done", games_played > 0))
+	knows_perfect = bool(c.get_value("player", "knows_perfect", false))
+	garden = c.get_value("garden", "flowers", [])
+	flower_counts = c.get_value("garden", "counts", {})
+	if not c.has_section("garden"):
+		# First start with a garden: grow one from the best runs so far.
+		for i in range(runs.size() - 1, -1, -1):
+			plant(pick_flower(int(runs[i]["meters"]), str(runs[i]["world"])))
 	world = str(c.get_value("shop", "world", "meadow"))
 	worlds_owned = c.get_value("shop", "worlds_owned", ["meadow"])
 	world_best = c.get_value("shop", "world_best", {})
@@ -103,6 +125,12 @@ func save_data() -> void:
 	c.set_value("player", "games_played", games_played)
 	c.set_value("player", "runs", runs)
 	c.set_value("settings", "muted", muted)
+	c.set_value("settings", "vibration", vibration)
+	c.set_value("settings", "battery_saver", battery_saver)
+	c.set_value("player", "tutorial_done", tutorial_done)
+	c.set_value("player", "knows_perfect", knows_perfect)
+	c.set_value("garden", "flowers", garden)
+	c.set_value("garden", "counts", flower_counts)
 	c.set_value("shop", "world", world)
 	c.set_value("shop", "worlds_owned", worlds_owned)
 	c.set_value("shop", "world_best", world_best)
@@ -202,6 +230,36 @@ func use_second_chance() -> bool:
 	return true
 
 
+# ---------------- garden ----------------
+
+## The flower a run earns, or "" when it was too short. A kind you have earned but
+## never grown always comes first; after that it is usually your rarest.
+func pick_flower(meters: int, in_world: String) -> String:
+	var can: Array = []
+	for id in Catalog.FLOWER_ORDER:
+		var f: Dictionary = Catalog.FLOWERS[id]
+		if meters >= int(f["min"]) and str(f.get("world", in_world)) == in_world:
+			can.append(id)
+	if can.is_empty():
+		return ""
+	can.sort_custom(func(a: String, b: String) -> bool: return int(Catalog.FLOWERS[a]["min"]) > int(Catalog.FLOWERS[b]["min"]))
+	for id in can:
+		if not flower_counts.has(id):
+			return id
+	return can[0] if randf() < 0.6 else can.pick_random()
+
+
+## Adds a flower to the garden. Returns true when it is the first of its kind.
+func plant(id: String) -> bool:
+	if id == "":
+		return false
+	garden.append(id)
+	if garden.size() > MAX_GARDEN:
+		garden = garden.slice(-MAX_GARDEN)
+	flower_counts[id] = int(flower_counts.get(id, 0)) + 1
+	return int(flower_counts[id]) == 1
+
+
 # ---------------- upgrade effects ----------------
 
 func vine_bonus() -> float:
@@ -287,9 +345,12 @@ func record_run(score: int, stats: Dictionary) -> Dictionary:
 	var place := _add_run({"score": score, "meters": meters, "coins": coins,
 		"world": world, "date": Time.get_date_string_from_system()})
 	var done := _apply_missions(stats)
+	var flower := str(stats.get("flower", ""))
+	var new_flower := plant(flower)
 	save_data()
 	coins_changed.emit(total_coins)
-	return {"best": is_best, "bonus": bonus, "missions": done, "world_best": wb, "place": place}
+	return {"best": is_best, "bonus": bonus, "missions": done, "world_best": wb, "place": place,
+		"flower": flower, "new_flower": new_flower}
 
 
 func _add_run(run: Dictionary) -> int:
