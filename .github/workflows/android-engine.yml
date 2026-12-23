@@ -110,6 +110,10 @@ jobs:
     needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [scores-test, features-test]
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -149,10 +153,10 @@ jobs:
           "$GD" --headless --path . --export-release Android "$RUNNER_TEMP/test.apk" 2>&1 | grep -E "ERROR|Signed|Unable" || true
           ls -la "$RUNNER_TEMP/test.apk"
       - name: Play through it in an Android emulator
-        run: bash .github/scripts/android_emulator_test.sh "$RUNNER_TEMP/test.apk" test-results --scores-test --features-test
+        run: bash .github/scripts/android_emulator_test.sh "$RUNNER_TEMP/test.apk" test-results --${{ matrix.test }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: simulator-test
+          name: simulator-test-${{ matrix.test }}
           path: test-results
           if-no-files-found: ignore

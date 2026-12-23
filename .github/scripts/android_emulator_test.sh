@@ -6,11 +6,14 @@ APK=$1 OUT=$2 PKG=io.github.adityamalu.dandydrift
 SDK=$ANDROID_HOME ADB=$ANDROID_HOME/platform-tools/adb
 IMAGE="system-images;android-34;default;x86_64"
 mkdir -p "$OUT"
+export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"  # one place for both tools below
 (yes 2>/dev/null || true) | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "$IMAGE" > /dev/null
 echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n test -k "$IMAGE" -d pixel_6 --force > /dev/null
 sudo chmod 666 /dev/kvm
 "$SDK/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$OUT/emulator.log" 2>&1 &
+EMU=$!
 trap '"$ADB" emu kill > /dev/null 2>&1 || true; kill $(jobs -p) 2>/dev/null || true' EXIT
+sleep 5; kill -0 $EMU 2>/dev/null || { echo "The emulator did not start:"; cat "$OUT/emulator.log"; exit 1; }
 timeout 300 "$ADB" wait-for-device
 timeout 300 bash -c "until [ \"\$('$ADB' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 2; done"
 "$ADB" root > /dev/null; sleep 3; "$ADB" wait-for-device
