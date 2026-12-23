@@ -1,0 +1,162 @@
+name: Small Android engine
+
+# Builds a slim Godot for Dandy Drift: no 3D, Vulkan, VR, navigation or physics nodes.
+# It makes the Android download much smaller. Only needed again when Godot is updated
+# or the game starts using something listed in SCONS_FLAGS.
+#
+# Result: the "android-templates" artifact (android_release.apk and android_source.zip),
+# tested by playing through the high-score test in an Android emulator.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [engine]
+    paths: [.github/workflows/android-engine.yml, .github/scripts/android_emulator_test.sh]
+
+permissions:
+  contents: read
+
+env:
+  GODOT: "4.8"
+  NDK: "29.0.14206865"
+  SCONS_FLAGS: >-
+    platform=android target=template_release production=yes optimize=size lto=full debug_symbols=no
+    disable_3d=yes disable_physics_3d=yes disable_physics_2d=yes disable_navigation_2d=yes disable_navigation_3d=yes
+    disable_xr=yes disable_advanced_gui=yes vulkan=no accesskit=no brotli=no
+    modules_enabled_by_default=no module_gdscript_enabled=yes module_freetype_enabled=yes
+    module_text_server_fb_enabled=yes module_mbedtls_enabled=yes module_mp3_enabled=yes module_ogg_enabled=yes
+    module_vorbis_enabled=yes module_webp_enabled=yes module_svg_enabled=yes
+
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, arm32, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: ${{ env.GODOT }}-stable
+          persist-credentials: false
+      - id: key
+        run: echo "key=$(echo "$GODOT $NDK $SCONS_FLAGS patch1" | sha1sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Reuse an earlier compile with the same options
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: platform/android/java/lib/libs
+          key: engine-${{ matrix.arch }}-${{ steps.key.outputs.key }}
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Install the build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pip install --quiet "scons==4.9.1"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          python misc/scripts/install_swappy_android.py  # Google's frame pacing, for smooth motion
+      - name: Patch Godot 4.8 to compile for Android without Vulkan
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          F=platform/android/display_server_android.cpp
+          sed -i 's|^\tfree_vulkan_global_context();|#ifdef VULKAN_ENABLED\n&\n#endif|' $F
+          git diff --stat && git diff --quiet && exit 1 || git diff
+      - name: Compile
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: scons $SCONS_FLAGS arch=${{ matrix.arch }} -j$(nproc) progress=no 2>&1 | grep -vE "^(Compiling|Generating|Building)" | tail -60; exit ${PIPESTATUS[0]}
+      - run: find platform/android/java/lib/libs -name "*.so" -exec ls -la {} \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libs-${{ matrix.arch }}
+          path: platform/android/java/lib/libs
+          retention-days: 5
+          if-no-files-found: error
+
+  assemble:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: ${{ env.GODOT }}-stable
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: libs-*
+          path: platform/android/java/lib/libs
+          merge-multiple: true
+      - name: Pack the export templates
+        run: |
+          pip install --quiet "scons==4.9.1"  # Gradle checks for it, even though everything is compiled already
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          find platform/android/java/lib/libs -name "*.so"
+          cd platform/android/java && ./gradlew --quiet generateGodotTemplates
+          ls -la "$GITHUB_WORKSPACE/bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-templates
+          path: |
+            bin/android_release.apk
+            bin/android_source.zip
+          if-no-files-found: error
+
+  test:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [scores-test, features-test]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-templates
+          path: templates
+      - name: Export the game with the slim engine
+        run: |
+          curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP" && rm godot.zip
+          GD="$RUNNER_TEMP/Godot_v$GODOT-stable_linux.x86_64"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storepass android -keypass android -alias test -keyalg RSA -validity 30 -dname "CN=Test" 2>/dev/null
+          "$GD" --headless --path . --import > /dev/null 2>&1 || true
+          S=$(ls ~/.config/godot/editor_settings-*.tres 2>/dev/null | head -1)
+          if [ -z "$S" ]; then
+            S=~/.config/godot/editor_settings-$GODOT.tres; mkdir -p "$(dirname "$S")"
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$S"
+          fi
+          sed -i '/^export\/android\/\(java_sdk_path\|android_sdk_path\)/d' "$S"
+          printf 'export/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" >> "$S"
+          python3 - <<'PY'
+          import os, re
+          p = "export_presets.cfg"; s = open(p).read()
+          i = s.index("[preset.1.options]"); j = s.index("[preset.2]")
+          o = s[i:j]
+          o = re.sub(r'custom_template/release="[^"]*"', 'custom_template/release="%s/templates/android_release.apk"' % os.getcwd(), o)
+          o = re.sub(r'custom_template/debug="[^"]*"', 'custom_template/debug=""', o)
+          o = o.replace("architectures/x86_64=false", "architectures/x86_64=true").replace("arm64-v8a=true", "arm64-v8a=false").replace("armeabi-v7a=true", "armeabi-v7a=false")
+          open(p, "w").write(s[:i] + o + s[j:])
+          PY
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/test.keystore" GODOT_ANDROID_KEYSTORE_RELEASE_USER=test GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
+          "$GD" --headless --path . --export-release Android "$RUNNER_TEMP/test.apk" 2>&1 | grep -E "ERROR|Signed|Unable" || true
+          ls -la "$RUNNER_TEMP/test.apk"
+      - name: Play through it in an Android emulator
+        run: bash .github/scripts/android_emulator_test.sh "$RUNNER_TEMP/test.apk" test-results --${{ matrix.test }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-test-${{ matrix.test }}
+          path: test-results
+          if-no-files-found: ignore
