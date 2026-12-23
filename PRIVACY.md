@@ -1,21 +1,37 @@
 # Privacy Policy for Dandy Drift
 
-_Last updated: 17 December 2026_
+_Last updated: 23 December 2026_
 
 Dandy Drift is a free, open-source game ("the app"). This policy explains what happens to your information when you play it.
 
 ## Summary
-**Dandy Drift does not collect, store on any server, share or sell any personal data.**
+**You can play all of Dandy Drift without sending us anything.** If you choose to join the online leaderboard (added in version 1.3), the name you pick, your scores and a random player ID are stored on our leaderboard server. We don't show ads, track you, or sell or share your data.
 
-## Details
-- **No accounts:** the app has no sign-in and no account.
-- **No internet access:** the Android app does not request the internet permission and makes no network connections.
-- **No ads, analytics or tracking:** the app contains no advertising SDKs, analytics, crash reporting or tracking of any kind.
-- **No permissions:** the Android app requests no device permissions (no location, camera, contacts, microphone or storage).
-- **Data stored on your device only:** the app saves your best score, total coins, sound setting and gameplay settings in a small file in the app's private storage on your device. This file never leaves your device. Uninstalling the app deletes it.
+## The online leaderboard (optional)
+Nothing about you is sent until you pick a name and tap **JOIN**. After that we store:
+- **The name you pick.** Other players can see it, so please don't use your real name.
+- **Your best scores** in each world (score, distance, coins and when you played). Other players can see your score and distance.
+- **A random player ID** made on your device. It is not linked to your phone, email or any other account.
+- **Reports** you make about other players' names, so that each player counts once.
+
+Opening the leaderboard without joining downloads the scores but stores nothing about you.
+
+The server runs on Cloudflare. Like any website, Cloudflare handles your IP address to deliver the data and block abuse. We don't store IP addresses in our database. Data is encrypted while it is sent.
+
+**How long we keep it:** weekly scores are deleted after about 8 weeks. Your name and all-time scores stay until you delete them.
+
+**Deleting it:** tap **SCORES → LEAVE** in the game. This deletes your name, scores, player ID and reports from the server straight away. If you uninstalled the game without leaving, open an issue at the address below with your leaderboard name and score, and we will remove them.
+
+## What stays on your device
+The app saves your progress (scores, coins, unlocked items, missions and settings) in its private storage. Uninstalling the app deletes it.
+
+## What the app does not do
+- No ads, analytics, crash reporting or tracking.
+- No email, phone number or sign-in.
+- No access to your location, camera, contacts, microphone or files. The Android app's only permission is internet access, for the leaderboard.
 
 ## Children
-The app does not knowingly collect any information from anyone, including children under 13.
+The leaderboard asks for no personal details, suggests made-up names, filters rude ones, and has no chat. Children should ask a parent before joining it.
 
 ## Changes
 If this policy changes, the new version will be posted at this address with a new "Last updated" date.

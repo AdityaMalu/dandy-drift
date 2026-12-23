@@ -1,0 +1,9 @@
+{
+  "name": "dandy-drift-leaderboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev/dev.mjs",
+    "test": "node --test test/worker.test.mjs"
+  }
+}

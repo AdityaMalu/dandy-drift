@@ -1,0 +1,18 @@
+# Cloudflare settings for the Dandy Drift leaderboard. See README.md here.
+name = "dandy-drift-leaderboard"
+main = "src/worker.js"
+compatibility_date = "2026-09-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dandy-drift"
+database_id = "3898efd3-36f4-41d5-b99b-580f468c502b"
+
+# At most 30 writes a minute from one address.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+[triggers]
+crons = ["17 3 * * 1"]

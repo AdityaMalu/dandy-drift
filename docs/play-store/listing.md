@@ -32,6 +32,10 @@ COLLECT AND POWER UP
 • Magnet: pull every nearby coin straight to you
 • Dodge the buzzing critters and spiky balls
 
+CHASE HIGH SCORES
+• Your 10 best runs, and a flag at your record to fly past
+• Optional online leaderboard: weekly and all-time top 10, plus your own rank
+
 SPEND YOUR COINS
 • Upgrades: longer vines, longer power-ups and a coin bonus
 • Five Dandy skins: Classic, Golden, Blossom, Frost and Rainbow
@@ -46,7 +50,7 @@ THREE WORLDS TO EXPLORE
 FAIR AND FRIENDLY
 • No ads
 • No in-app purchases
-• No data collection and no internet needed: play anywhere
+• Plays offline: internet is only for the optional leaderboard
 • Completely free and open source
 
 How far can you drift?

@@ -10,7 +10,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
   Windows SmartScreen may warn because the file isn't code-signed. Click *More info → Run anyway*.
 - **Android:** download `DandyDrift.apk` from [Releases](../../releases) on your phone and open it.
   Android will ask you to allow installs from your browser or file manager the first time ("Install unknown apps").
-  It needs no permissions and runs on any ARM phone with Android 7 or newer.
+  Its only permission is internet access, for the optional leaderboard, and it runs on any ARM phone with Android 7 or newer.
 - **iOS:** coming later (needs a Mac to build).
 - **From source:** install Godot 4.8, open `project.godot`, and press **F5**.
 
@@ -89,12 +89,18 @@ Re-send manually from *Actions → Email testers about a new release → Run wor
 - `tools/make_icon.gd`: renders the app icon
 - `assets/`: CC0 art and audio (see [CREDITS.md](CREDITS.md))
 
+## High scores and online leaderboard
+**SCORES** shows your 10 best runs, saved on the device, and a flag marks your best distance in each world.
+Players can also pick a name and join an online leaderboard: a weekly and an all-time top 10 for each world, plus their own rank and the players just above and below.
+The server is a small Cloudflare Worker in [`server/`](server/README.md). Its address is `SERVER_URL` in `scripts/online.gd`; leave that empty to build a fully offline game.
+
 ## Testing
 - `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all three worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
+- `node server/dev/dev.mjs --seed`, then `godot --path . -- --scores-test=<folder> --server=http://127.0.0.1:8787`, plays through the high score screens against a local server.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
 
 ## Privacy
-Dandy Drift collects no data, shows no ads and needs no internet. See [PRIVACY.md](PRIVACY.md).
+Dandy Drift shows no ads and plays offline. Only players who join the optional online leaderboard send anything: a name they pick, their scores and a random player ID. See [PRIVACY.md](PRIVACY.md).
 
 ## License
 - **Code:** [MIT](LICENSE).

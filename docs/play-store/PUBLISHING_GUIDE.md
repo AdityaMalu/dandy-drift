@@ -27,9 +27,9 @@ Copy the texts from [`listing.md`](listing.md) and upload the graphics from this
 | Privacy policy | `https://github.com/AdityaMalu/dandy-drift/blob/main/PRIVACY.md` |
 | Ads | **No**, the app does not contain ads |
 | App access | **All functionality is available without special access** |
-| Content rating | Take the IARC questionnaire: category **Game**. Answer **No** to violence, fear, sexuality, language, controlled substances, gambling, user interaction/chat, sharing location and digital purchases. Expected rating: *Everyone / PEGI 3*. |
+| Content rating | Take the IARC questionnaire: category **Game**. Answer **No** to violence, fear, sexuality, language, controlled substances, gambling, sharing location and digital purchases. Answer **Yes** if asked whether players can see content made by other players (leaderboard names; they are filtered and can be reported). Expected rating: *Everyone / PEGI 3*. |
 | Target audience | Recommended: **13+**. Choosing ages under 13 adds Google's Families policy requirements (the game would mostly meet them, but it means more review). |
-| Data safety | **No**: the app does not collect or share any user data. Encryption in transit: not applicable. Account deletion: no accounts. |
+| Data safety | **Yes**, the app collects data, and **No**, it does not share it. Declare *User IDs* (a random player ID), *Other user-generated content* (the name a player picks) and *Other actions* (scores). For each: optional, used for app functionality. Encrypted in transit: **Yes**. Users can request deletion: **Yes** (SCORES → LEAVE). |
 | Advertising ID | **No**, the app does not use an advertising ID |
 | Government apps, financial features, health, news | **No** / not applicable |
 

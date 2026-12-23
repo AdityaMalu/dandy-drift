@@ -107,6 +107,25 @@ class CeilingCue extends Node2D:
 			var x := left + fmod(i * 97.0 + _t * 140.0, width)
 			var wy := y + 14.0 + sin(i * 1.7 + _t * 2.0) * 6.0
 			draw_line(Vector2(x, wy), Vector2(x + 26.0, wy), Color(1, 1, 1, 0.5 * alpha), 2.0, true)
+
+
+## A flag planted at the player's best distance in this world, to chase and pass.
+class RecordFlag extends Node2D:
+	var text := ""
+	var font: Font
+
+	func _draw() -> void:
+		for i in 22:
+			draw_line(Vector2(0, -90 - i * 26), Vector2(0, -104 - i * 26), Color(1, 1, 1, 0.55), 3.0, true)
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		var at := Vector2(-w * 0.5, -122)
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 8, Color(0.12, 0.25, 0.38))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.92, 0.5))
+
+
+const MIN_FLAG_M := 25            # too close to the start to be worth a flag
+var _record_m := 0                # the flag's distance this run, 0 = none or passed
+var _run_time := 0.0
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _dying_t := 0.0
@@ -129,6 +148,8 @@ func _ready() -> void:
 			_shot_dir = a.substr(11)
 		if a == "--physics-test":
 			_test_mode = true
+		if a.begins_with("--scores-test="):
+			_shot_dir = a.substr(14)
 		if a.begins_with("--promo="):
 			_promo_dir = a.substr(8)
 
@@ -182,6 +203,8 @@ func _ready() -> void:
 		_run_physics_test()
 	elif _promo_dir != "":
 		_run_promo()
+	elif _shot_dir != "":
+		_run_scores_test()
 
 
 func _t2d(path: String) -> Texture2D:
@@ -270,6 +293,8 @@ func _reset_world() -> void:
 	_bounces = 0
 	_powers = 0
 	_revived = false
+	_run_time = 0.0
+	_record_m = 0
 	_breeze = 0.0
 	_breeze_goal = 0.0
 	_breeze_t = _rng.randf_range(3.0, 5.0)
@@ -310,10 +335,29 @@ func start_game() -> void:
 	_vine_layer.add_child(vine)
 	vine.setup(Vector2(260, 585))
 	vine.set_end(Vector2(560, 600), 1000.0)
+	_plant_record_flag()
 	ui.show_hud()
 	ui.show_hint(true)
 	Sfx.play("start", -4.0)
 	Sfx.play_music("game")
+
+
+func _plant_record_flag() -> void:
+	_record_m = int(Save.world_best.get(_world_id, 0))
+	if _record_m < MIN_FLAG_M:
+		_record_m = 0
+		return
+	var f := RecordFlag.new()
+	f.font = load("res://assets/font/KenneyFuture.ttf")
+	f.text = "YOUR BEST %d m" % _record_m
+	f.z_index = 1
+	f.position = Vector2(_start_x + _record_m * PX_PER_M, GROUND_Y + 6.0)
+	var s := Sprite2D.new()
+	s.texture = _t2d("res://assets/world/flagRed.png")
+	s.offset = Vector2(24, -35)
+	s.scale = Vector2.ONE * 1.4
+	f.add_child(s)
+	_decor_layer.add_child(f)
 
 
 func _on_pause_toggled(p: bool) -> void:
@@ -392,6 +436,7 @@ func _finish_run() -> void:
 	var score := _meters + _coins * COIN_POINTS
 	var result := Save.record_run(score, {"coins": _coins, "meters": _meters, "bounces": _bounces, "powers": _powers})
 	ui.show_game_over(_death_title, score, _meters, _coins, result)
+	ui.send_run(_world_id, _meters, _coins, ceili(_run_time), score)
 	Sfx.play("new_best" if result["best"] or result["world_best"] else "game_over", -2.0)
 
 
@@ -452,6 +497,11 @@ func _play_update(delta: float) -> void:
 			return
 	_max_x = maxf(_max_x, puff.position.x)
 	_meters = int((_max_x - _start_x) / PX_PER_M)
+	_run_time += delta
+	if _record_m > 0 and _meters > _record_m:
+		_record_m = 0
+		ui.toast("NEW RECORD!")
+		Sfx.play("new_best", -6.0)
 	_base_speed = minf(Tune.v("start_speed") + _meters * Tune.v("speed_ramp"), maxf(Tune.v("top_speed"), Tune.v("start_speed")))
 	_update_camera(delta)
 	_update_ceiling_cue(delta)
@@ -1114,3 +1164,113 @@ func _run_promo() -> void:
 	img.save_png(_promo_dir.path_join("feature-graphic-1024x500.png"))
 	print("promo saved ", img.get_size())
 	tree.quit()
+
+
+## --scores-test=<folder> --server=http://127.0.0.1:8787: plays through the high
+## score screens against a local leaderboard (node server/dev/dev.mjs --seed).
+func _run_scores_test() -> void:
+	var tree := get_tree()
+	var fails := 0
+	var check := func(what: String, good: bool) -> int:
+		print("ok    " if good else "FAIL  ", what)
+		return 0 if good else 1
+	var finish := func(meters: int, coins: int) -> void:
+		start_game()
+		state = State.OVER
+		_meters = meters
+		_coins = coins
+		_run_time = 25.0
+		_finish_run()
+	await tree.create_timer(0.5).timeout
+	ui.open_scores(false)
+	fails += check.call("no runs yet", Save.runs.is_empty())
+	ui.close_panels()
+
+	# A run before joining is kept, and sent after joining.
+	finish.call(420, 30)
+	await tree.create_timer(0.3).timeout
+	await _shot("s1_over_not_joined")
+	fails += check.call("run in my top 10", Save.runs.size() == 1 and Save.runs[0]["score"] == 570)
+	ui.open_scores(true)
+	ui._ask_name()
+	await tree.create_timer(0.2).timeout
+	var edit: LineEdit = ui._popup.find_children("*", "LineEdit", true, false)[0]
+	edit.text = "Admin"
+	edit.text_submitted.emit(edit.text)
+	await tree.create_timer(0.8).timeout
+	await _shot("s2_name_refused")
+	fails += check.call("bad name refused", not Online.joined() and ui._popup != null)
+	edit.text = "Test Dandy"
+	edit.text_submitted.emit(edit.text)
+	await tree.create_timer(1.5).timeout
+	await _shot("s3_week")
+	fails += check.call("joined", Online.player_name == "Test Dandy" and ui._popup == null)
+	var b: Dictionary = await Online.board("meadow", "week")
+	fails += check.call("earlier run was sent", b["me"] != null and int(b["me"]["score"]) == 570)
+	ui.close_panels()
+	fails += check.call("back returns to game over", ui._over.visible and not ui._scores.visible)
+
+	# A better run climbs, even though the server only trusts metres and coins.
+	await tree.create_timer(1.1).timeout
+	finish.call(700, 60)
+	await tree.create_timer(1.0).timeout
+	await _shot("s4_over_ranked")
+	b = await Online.board("meadow", "week")
+	fails += check.call("better run ranked", int(b["me"]["score"]) == 1000)
+
+	# Offline: the run is kept and sent later.
+	var good_url: String = Online.url
+	Online.url = "http://127.0.0.1:9"
+	await tree.create_timer(1.1).timeout
+	finish.call(800, 80)
+	var waited := 0.0
+	while ui._over_rank.text.begins_with("Sending") and waited < 10.0:
+		await tree.create_timer(0.2).timeout
+		waited += 0.2
+	await _shot("s5_over_offline")
+	fails += check.call("offline run kept", Online._pending.has("meadow"))
+	Online.url = good_url
+	ui.open_scores(true)
+	ui._set_score_tab("all")
+	await tree.create_timer(1.0).timeout
+	await _shot("s6_all_time")
+	b = await Online.board("meadow", "all")
+	fails += check.call("offline run sent later", int(b["me"]["score"]) == 1200 and Online._pending.is_empty())
+	ui._ask_report(str(b["top"][0]["pid"]), str(b["top"][0]["name"]))
+	await tree.create_timer(0.2).timeout
+	await _shot("s7_report")
+	fails += check.call("report accepted", (await Online.report(str(b["top"][0]["pid"])))["ok"])
+	ui.close_panels()
+	ui._set_score_tab("mine")
+	await tree.create_timer(0.2).timeout
+	await _shot("s8_my_runs")
+	fails += check.call("my runs sorted", Save.runs.map(func(r: Dictionary) -> int: return r["score"]) == [1200, 1000, 570])
+
+	# Changed F1 tuning keeps scores offline.
+	Tune.values["gravity"] = 400.0
+	finish.call(900, 90)
+	fails += check.call("tuned run stays offline", Online._pending.is_empty())
+	Tune.reset_defaults(false)
+
+	fails += check.call("leave deletes scores", (await Online.leave())["ok"] and not Online.joined())
+	b = await Online.board("meadow", "all")
+	fails += check.call("server forgot the player", b["me"] == null and int(b["total"]) == 40)
+
+	# The record flag: plant it close, let the bot fly past it.
+	Save.world_best["meadow"] = 40
+	_auto = true
+	start_game()
+	await tree.create_timer(3.4).timeout
+	await _shot("s9_flag")
+	waited = 0.0
+	while _record_m > 0 and state == State.PLAY and waited < 6.0:
+		await tree.create_timer(0.1).timeout
+		waited += 0.1
+	await tree.create_timer(0.3).timeout
+	await _shot("s10_new_record")
+	fails += check.call("passed the record flag", _record_m == 0 and _meters > 40)
+	go_menu()
+	await tree.create_timer(0.3).timeout
+	await _shot("s11_menu")
+	print("SCORES TEST ", "PASSED" if fails == 0 else "FAILED (%d)" % fails)
+	tree.quit(fails)

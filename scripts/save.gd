@@ -16,6 +16,10 @@ var total_coins: int = 0
 var muted: bool = false
 var games_played: int = 0
 
+## The player's best runs, highest first: [{score, meters, coins, world, date}].
+const MAX_RUNS := 10
+var runs: Array = []
+
 var world: String = "meadow"
 var worlds_owned: Array = ["meadow"]
 var world_best: Dictionary = {}       # world id -> best metres
@@ -30,12 +34,23 @@ var missions_date: String = ""
 var _path := PATH
 
 
+## Automated runs: screenshots, physics, store art and leaderboard tests.
+func is_test_run() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a == "--physics-test":
+			return true
+		for prefix in ["--autoshot=", "--promo=", "--scores-test="]:
+			if a.begins_with(prefix):
+				return true
+	return false
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var test_coins := -1
+	if is_test_run():
+		_path = TEST_PATH
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--autoshot=") or a == "--physics-test" or a.begins_with("--promo="):
-			_path = TEST_PATH
 		if a.begins_with("--coins="):
 			test_coins = int(a.substr(8))
 	if _path == TEST_PATH:
@@ -55,6 +70,10 @@ func load_data() -> void:
 	best_distance = int(c.get_value("player", "best_distance", 0))
 	total_coins = int(c.get_value("player", "total_coins", 0))
 	games_played = int(c.get_value("player", "games_played", 0))
+	runs = c.get_value("player", "runs", [])
+	if runs.is_empty() and best_score > 0:
+		# Saves from before the high score list only remember the best score.
+		runs.append({"score": best_score, "meters": -1, "coins": -1, "world": "", "date": ""})
 	muted = bool(c.get_value("settings", "muted", false))
 	world = str(c.get_value("shop", "world", "meadow"))
 	worlds_owned = c.get_value("shop", "worlds_owned", ["meadow"])
@@ -82,6 +101,7 @@ func save_data() -> void:
 	c.set_value("player", "best_distance", best_distance)
 	c.set_value("player", "total_coins", total_coins)
 	c.set_value("player", "games_played", games_played)
+	c.set_value("player", "runs", runs)
 	c.set_value("settings", "muted", muted)
 	c.set_value("shop", "world", world)
 	c.set_value("shop", "worlds_owned", worlds_owned)
@@ -249,7 +269,8 @@ func _apply_missions(stats: Dictionary) -> Array:
 # ---------------- runs ----------------
 
 ## Records a finished run. stats: coins, meters, bounces, powers.
-## Returns {best, bonus, missions, world_best}.
+## Returns {best, bonus, missions, world_best, place} (place: 1-10 in the
+## player's own top 10, or 0).
 func record_run(score: int, stats: Dictionary) -> Dictionary:
 	var coins: int = int(stats["coins"])
 	var meters: int = int(stats["meters"])
@@ -263,7 +284,22 @@ func record_run(score: int, stats: Dictionary) -> Dictionary:
 	var is_best := score > best_score
 	if is_best:
 		best_score = score
+	var place := _add_run({"score": score, "meters": meters, "coins": coins,
+		"world": world, "date": Time.get_date_string_from_system()})
 	var done := _apply_missions(stats)
 	save_data()
 	coins_changed.emit(total_coins)
-	return {"best": is_best, "bonus": bonus, "missions": done, "world_best": wb}
+	return {"best": is_best, "bonus": bonus, "missions": done, "world_best": wb, "place": place}
+
+
+func _add_run(run: Dictionary) -> int:
+	if int(run["score"]) <= 0:
+		return 0
+	var i := 0
+	while i < runs.size() and int(runs[i]["score"]) >= int(run["score"]):
+		i += 1
+	if i >= MAX_RUNS:
+		return 0
+	runs.insert(i, run)
+	runs.resize(mini(runs.size(), MAX_RUNS))
+	return i + 1

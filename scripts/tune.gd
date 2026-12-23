@@ -30,13 +30,22 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	reset_defaults(false)
 	var c := ConfigFile.new()
-	if c.load(PATH) == OK:
+	# Test runs always use the shipped feel, never this PC's F1 tweaks.
+	if not Save.is_test_run() and c.load(PATH) == OK:
 		for p in PARAMS:
 			values[p[0]] = float(c.get_value("tune", p[0], p[5]))
 
 
 func v(key: String) -> float:
 	return values[key]
+
+
+## True when nothing was changed in the F1 panel, so scores are comparable online.
+func is_default() -> bool:
+	for p in PARAMS:
+		if not is_equal_approx(float(values[p[0]]), float(p[5])):
+			return false
+	return true
 
 
 func set_value(key: String, value: float) -> void:

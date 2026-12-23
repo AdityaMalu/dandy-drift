@@ -15,3 +15,6 @@
 Thumbs.db
 desktop.ini
 .DS_Store
+# Cloudflare tool cache
+server/.wrangler/
+server/node_modules/

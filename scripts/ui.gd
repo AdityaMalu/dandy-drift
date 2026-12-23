@@ -50,6 +50,18 @@ var _shop_note: Label
 var _tab_btns := {}
 var _missions_list: VBoxContainer
 var _missions_btn: Button
+var _scores: Control
+var _score_tabs := {}
+var _score_tab := "mine"          # mine | week | all
+var _score_world := "meadow"
+var _score_world_btn: Button
+var _score_title: Label
+var _score_list: VBoxContainer
+var _score_side: VBoxContainer
+var _scores_from_over := false
+var _popup: Control               # name entry or a yes/no question
+var _over_rank: Label
+var _ticket := 0                  # ignores answers to requests the player moved on from
 var _t := 0.0
 
 
@@ -64,6 +76,7 @@ func _ready() -> void:
 	_build_over()
 	_build_shop()
 	_build_missions()
+	_build_scores()
 	_build_coin_badge()
 	_build_toast()
 	Save.coins_changed.connect(func(_c: int) -> void: _update_coins())
@@ -275,15 +288,19 @@ func _build_menu() -> void:
 	pc.add_child(_play_btn)
 	col.add_child(pc)
 
-	var row := _row(22)
-	var shop := _button("SHOP", "button_rectangle_yellow.png", Vector2(250, 74))
-	shop.add_theme_font_size_override("font_size", 30)
+	var row := _row(18)
+	var shop := _button("SHOP", "button_rectangle_yellow.png", Vector2(220, 74))
+	shop.add_theme_font_size_override("font_size", 28)
 	shop.pressed.connect(open_shop)
 	row.add_child(shop)
 	_missions_btn = _button("MISSIONS", "button_rectangle_blue.png", Vector2(250, 74))
-	_missions_btn.add_theme_font_size_override("font_size", 30)
+	_missions_btn.add_theme_font_size_override("font_size", 28)
 	_missions_btn.pressed.connect(open_missions)
 	row.add_child(_missions_btn)
+	var scores := _button("SCORES", "button_rectangle_yellow.png", Vector2(220, 74))
+	scores.add_theme_font_size_override("font_size", 28)
+	scores.pressed.connect(open_scores.bind(false))
+	row.add_child(scores)
 	col.add_child(row)
 
 	_menu_best = _label("", 24, Color(1, 0.95, 0.7), 8)
@@ -418,13 +435,18 @@ func _build_over() -> void:
 	col.add_child(_over_stats)
 	_over_best = _label("", 32, Color(1, 0.6, 0.35), 9)
 	col.add_child(_over_best)
+	_over_rank = _label("", 26, Color(0.8, 0.95, 1.0), 8)
+	col.add_child(_over_rank)
 	_over_extra = _label("", 24, Color(0.85, 1.0, 0.8), 7)
 	col.add_child(_over_extra)
-	var row := _row(26)
-	var retry := _button("RETRY")
+	var row := _row(20)
+	var retry := _button("RETRY", "button_rectangle_depth_gloss.png", Vector2(280, 86))
 	retry.pressed.connect(func() -> void: retry_pressed.emit())
 	row.add_child(retry)
-	var menu := _button("MENU", "button_rectangle_blue.png")
+	var scores := _button("SCORES", "button_rectangle_yellow.png", Vector2(280, 86))
+	scores.pressed.connect(open_scores.bind(true))
+	row.add_child(scores)
+	var menu := _button("MENU", "button_rectangle_blue.png", Vector2(280, 86))
 	menu.pressed.connect(func() -> void: menu_pressed.emit())
 	row.add_child(menu)
 	col.add_child(_spacer(10))
@@ -544,9 +566,17 @@ func open_missions() -> void:
 	_fill_missions()
 
 
-## Closes the shop or missions screen. Returns true when one was open.
+## Closes the shop, missions, scores or a dialog. Returns true when one was open.
 func close_panels() -> bool:
-	if not (_shop.visible or _missions.visible):
+	if _popup != null:
+		_close_popup()
+		return true
+	if _scores.visible and _scores_from_over:
+		_hide_scores()
+		_over.visible = true
+		_coin_badge.visible = true
+		return true
+	if not (_shop.visible or _missions.visible or _scores.visible):
 		return false
 	_shop.visible = false
 	_missions.visible = false
@@ -780,6 +810,436 @@ func _missions_left() -> int:
 	return n
 
 
+# ---------- high scores ----------
+
+func _build_scores() -> void:
+	_scores = _screen()
+	_dim(_scores, 0.55)
+	var col := _centered_column(_scores, 14)
+	_score_title = _label("", 54, Color(1.0, 0.97, 0.82), 14)
+	_score_title.custom_minimum_size = Vector2(0, 68)
+	_score_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_say("")
+	col.add_child(_score_title)
+	var tabs := _row(12)
+	for t in [["mine", "MY RUNS"], ["week", "THIS WEEK"], ["all", "ALL TIME"]]:
+		var b := _button(t[1], "button_rectangle_blue.png", Vector2(216, 62))
+		b.add_theme_font_size_override("font_size", 23)
+		b.pressed.connect(_set_score_tab.bind(t[0]))
+		tabs.add_child(b)
+		_score_tabs[t[0]] = b
+	_score_world_btn = _button("", "button_rectangle_depth_gloss.png", Vector2(310, 62))
+	_score_world_btn.add_theme_font_size_override("font_size", 20)
+	_score_world_btn.add_theme_constant_override("icon_max_width", 20)
+	_score_world_btn.icon = load(UI + "icon_play_light.png")
+	_score_world_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_score_world_btn.pressed.connect(func() -> void:
+		var i := Catalog.WORLD_ORDER.find(_score_world)
+		_score_world = Catalog.WORLD_ORDER[(i + 1) % Catalog.WORLD_ORDER.size()]
+		_load_scores())
+	tabs.add_child(_score_world_btn)
+	col.add_child(tabs)
+
+	var body := _row(16)
+	_score_list = _score_panel(body, 650, 4)
+	_score_side = _score_panel(body, 370, 8)
+	col.add_child(body)
+	var back := _button("BACK", "button_rectangle_red.png", Vector2(240, 66))
+	back.add_theme_font_size_override("font_size", 28)
+	back.pressed.connect(close_panels)
+	col.add_child(_center(back))
+	_scores.visible = false
+
+
+func _score_panel(parent: Control, width: float, sep: int) -> VBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0.95), 20, Color(0.7, 0.78, 0.86), 7, 16))
+	card.custom_minimum_size = Vector2(width, 446)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", sep)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(v)
+	parent.add_child(card)
+	return v
+
+
+func open_scores(from_over: bool) -> void:
+	_scores_from_over = from_over
+	_menu.visible = false
+	_over.visible = false
+	_coin_badge.visible = false
+	_scores.visible = true
+	_score_world = Save.world
+	for id in ["week", "all"]:
+		_score_tabs[id].visible = Online.available()
+	_set_score_tab("week" if Online.joined() else "mine")
+
+
+func _hide_scores() -> void:
+	_ticket += 1
+	_scores.visible = false
+	_say("")
+	_close_popup()
+
+
+func _set_score_tab(id: String) -> void:
+	_score_tab = id
+	for k in _score_tabs:
+		_restyle(_score_tabs[k], "button_rectangle_yellow.png" if k == id else "button_rectangle_blue.png")
+	_score_world_btn.visible = id != "mine"
+	_load_scores()
+
+
+func _load_scores() -> void:
+	_ticket += 1
+	var ticket := _ticket
+	_clear(_score_list)
+	_clear(_score_side)
+	if _score_tab == "mine":
+		_fill_my_runs()
+		return
+	_score_world_btn.text = str(Catalog.WORLDS[_score_world]["name"]).to_upper()
+	_note(_score_list, "Loading...")
+	if Online.joined():
+		await Online.send_all()
+	var r := await Online.board(_score_world, _score_tab)
+	if ticket != _ticket:
+		return
+	_clear(_score_list)
+	_clear(_score_side)
+	if r["ok"]:
+		_fill_board(r)
+		return
+	_note(_score_list, Online.explain(r["error"]))
+	var again := _button("TRY AGAIN", "button_rectangle_blue.png", Vector2(260, 66))
+	again.add_theme_font_size_override("font_size", 24)
+	again.pressed.connect(_load_scores)
+	_score_list.add_child(_center(again))
+
+
+## Shows a short message in place of the title, where it covers no scores.
+func _say(text: String) -> void:
+	_score_title.text = text if text != "" else "HIGH SCORES"
+	_score_title.add_theme_font_size_override("font_size", 34 if text != "" else 54)
+	if text != "":
+		get_tree().create_timer(2.5).timeout.connect(func() -> void:
+			if _score_title.text == text:
+				_say(""))
+
+
+## A message in the middle of a score panel.
+func _note(parent: VBoxContainer, text: String, size := 22) -> void:
+	var l := _ink(text, size, Color(0.35, 0.4, 0.47))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(l)
+
+
+## One line of a score list. Tapping it calls on_tap when given.
+func _score_row(parent: VBoxContainer, rank: int, who: String, score: int, detail: String, mine := false, on_tap := Callable(), small := false) -> void:
+	var bg := Color(1.0, 0.9, 0.55) if mine else (Color(0.93, 0.95, 0.97) if rank % 2 == 1 else Color(1, 1, 1, 0))
+	var line := PanelContainer.new()
+	var sb := _flat(bg, 9, Color.TRANSPARENT, 0, 10)
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	line.add_theme_stylebox_override("panel", sb)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6 if small else 10)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var medal := {1: Color(0.82, 0.58, 0.05), 2: Color(0.45, 0.5, 0.58), 3: Color(0.7, 0.42, 0.22)}
+	var num_w := 66 if small else 100
+	var cells := [
+		[str(rank), 52, medal.get(rank, INK), HORIZONTAL_ALIGNMENT_LEFT],
+		[who, 0, INK, HORIZONTAL_ALIGNMENT_LEFT],
+		[detail, num_w, Color(0.45, 0.5, 0.56), HORIZONTAL_ALIGNMENT_RIGHT],
+		[str(score), num_w, INK, HORIZONTAL_ALIGNMENT_RIGHT],
+	]
+	for c in cells:
+		if c[0] == "":
+			continue
+		var l := _ink(c[0], 15 if small else 19, c[2])
+		l.custom_minimum_size = Vector2(c[1], 0)
+		l.horizontal_alignment = c[3]
+		if c[1] == 0:
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.clip_text = true
+		r.add_child(l)
+	line.add_child(r)
+	if on_tap.is_valid():
+		line.mouse_filter = Control.MOUSE_FILTER_STOP
+		line.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+				on_tap.call())
+	parent.add_child(line)
+
+
+func _fill_my_runs() -> void:
+	for i in Save.runs.size():
+		var run: Dictionary = Save.runs[i]
+		var where := "Earlier best"
+		if Catalog.WORLDS.has(run["world"]):
+			where = "%s  %s" % [Catalog.WORLDS[run["world"]]["name"], _short_date(str(run["date"]))]
+		_score_row(_score_list, i + 1, where, int(run["score"]), "%d m" % int(run["meters"]) if int(run["meters"]) >= 0 else "")
+	if Save.runs.is_empty():
+		_note(_score_list, "No runs yet. Go drift!")
+
+	_score_side.add_child(_ink("BEST SCORE", 20, Color(0.45, 0.5, 0.56)))
+	_score_side.add_child(_ink(str(Save.best_score), 50, Color(0.82, 0.58, 0.05)))
+	_score_side.add_child(_ink("Longest drift  %d m" % Save.best_distance, 19))
+	_score_side.add_child(_ink("Runs played  %d" % Save.games_played, 19))
+	_score_side.add_child(_grow())
+	if not Online.available():
+		return
+	if Online.joined():
+		_name_controls()
+	else:
+		_join_pitch()
+
+
+func _short_date(iso: String) -> String:
+	var d := iso.split("-")
+	if d.size() != 3:
+		return ""
+	var months := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	return "%d %s" % [int(d[2]), months[clampi(int(d[1]) - 1, 0, 11)]]
+
+
+func _fill_board(b: Dictionary) -> void:
+	for row in b["top"]:
+		_board_row(_score_list, row)
+	if b["top"].is_empty():
+		_note(_score_list, "Nobody is here yet. Be the first!")
+	elif Online.joined():
+		var tip := _ink("Tap a player to report a rude name.", 14, Color(0.55, 0.6, 0.66))
+		tip.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+		_score_list.add_child(tip)
+
+	if not Online.joined():
+		_score_side.add_child(_grow())
+		_join_pitch()
+		_score_side.add_child(_grow())
+		return
+	_score_side.add_child(_ink("YOUR RANK", 20, Color(0.45, 0.5, 0.56)))
+	if b["me"] == null:
+		_score_side.add_child(_ink("-", 50))
+		_side_text("No score here yet. Finish a run in %s!" % Catalog.WORLDS[_score_world]["name"])
+	else:
+		_score_side.add_child(_ink("#%d" % int(b["me"]["rank"]), 50, Color(0.82, 0.58, 0.05)))
+		_score_side.add_child(_ink("of %d" % int(b["total"]), 18, Color(0.45, 0.5, 0.56)))
+		for row in [b["above"], b["me"], b["below"]]:
+			if row != null:
+				_board_row(_score_side, row, true)
+		_side_text(chase_text(b))
+		if b["me"].get("hidden", false):
+			_side_text("Players reported your name, so it is hidden. Please pick a new one.", Color(0.75, 0.2, 0.15))
+	if b.has("ends_in"):
+		var h := int(b["ends_in"]) / 3600
+		_score_side.add_child(_ink("Resets in %s" % ("%d days" % (h / 24) if h >= 48 else "%d hours" % maxi(h, 1)), 15, Color(0.45, 0.5, 0.56)))
+	_score_side.add_child(_grow())
+	_name_controls()
+
+
+func _board_row(parent: VBoxContainer, row: Dictionary, small := false) -> void:
+	var tap := Callable()
+	if Online.joined() and not row["me"]:
+		tap = _ask_report.bind(str(row["pid"]), str(row["name"]))
+	_score_row(parent, int(row["rank"]), str(row["name"]), int(row["score"]), "" if small else "%d m" % int(row["meters"]), row["me"], tap, small)
+
+
+## What it takes to climb one place, from a board answer.
+func chase_text(b: Dictionary) -> String:
+	if b["above"] == null:
+		return "Nobody is ahead of you!"
+	var need := int(b["above"]["score"]) - int(b["me"]["score"]) + 1
+	return "%d point%s to pass %s" % [need, "" if need == 1 else "s", b["above"]["name"]]
+
+
+func _grow() -> Control:
+	var c := _spacer(0)
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return c
+
+
+func _side_text(text: String, color := Color(0.35, 0.4, 0.47)) -> void:
+	var l := _ink(text, 17, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_score_side.add_child(l)
+
+
+func _join_pitch() -> void:
+	_side_text("Join the online leaderboard and see how you rank!")
+	var join := _button("JOIN", "button_rectangle_depth_gloss.png", Vector2(240, 66))
+	join.add_theme_font_size_override("font_size", 28)
+	join.pressed.connect(_ask_name)
+	_score_side.add_child(_center(join))
+
+
+func _name_controls() -> void:
+	_side_text("Playing as  " + Online.player_name, INK)
+	var r := _row(8)
+	var edit := _button("RENAME", "button_rectangle_blue.png", Vector2(160, 54))
+	edit.pressed.connect(_ask_name)
+	var leave := _button("LEAVE", "button_rectangle_grey.png", Vector2(150, 54))
+	leave.pressed.connect(func() -> void:
+		_ask("Leave the leaderboard?\nThis deletes your name and online scores.", "LEAVE", func() -> void:
+			var res := await Online.leave()
+			_say("Your online scores are deleted" if res["ok"] else "Can't reach the leaderboard")
+			if _scores.visible:
+				_load_scores()))
+	for b in [edit, leave]:
+		for st in ["normal", "hover", "pressed"]:
+			var sb: StyleBox = b.get_theme_stylebox(st).duplicate()
+			sb.content_margin_left = 10
+			sb.content_margin_right = 10
+			b.add_theme_stylebox_override(st, sb)
+		b.add_theme_font_size_override("font_size", 19)
+		r.add_child(b)
+	_score_side.add_child(r)
+
+
+# ---------- dialogs ----------
+
+func _close_popup() -> void:
+	if _popup != null:
+		_popup.queue_free()
+		_popup = null
+
+
+## An empty dialog card. It sits near the top so a phone keyboard doesn't cover it.
+func _open_popup() -> VBoxContainer:
+	_close_popup()
+	_popup = _screen()
+	_dim(_popup, 0.6)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1), 22, Color(0.7, 0.78, 0.86), 7, 24))
+	card.custom_minimum_size = Vector2(720, 0)
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.offset_left = -360
+	card.offset_right = 360
+	card.offset_top = 24
+	_popup.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	card.add_child(v)
+	return v
+
+
+func _ask(question: String, yes_text: String, on_yes: Callable) -> void:
+	var v := _open_popup()
+	var q := _ink(question, 24)
+	q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(q)
+	var r := _row(16)
+	var yes := _button(yes_text, "button_rectangle_red.png", Vector2(240, 66))
+	yes.add_theme_font_size_override("font_size", 26)
+	yes.pressed.connect(func() -> void:
+		_close_popup()
+		on_yes.call())
+	r.add_child(yes)
+	var no := _button("CANCEL", "button_rectangle_blue.png", Vector2(240, 66))
+	no.add_theme_font_size_override("font_size", 26)
+	no.pressed.connect(_close_popup)
+	r.add_child(no)
+	v.add_child(r)
+
+
+func _ask_report(pid: String, who: String) -> void:
+	_ask("Report the name\n\"%s\"\nas rude or unkind?" % who, "REPORT", func() -> void:
+		var r := await Online.report(pid)
+		_say("Thanks for the report!" if r["ok"] else "Can't send the report right now"))
+
+
+func _ask_name() -> void:
+	var v := _open_popup()
+	var joining := not Online.joined()
+	v.add_child(_ink("PICK YOUR NAME", 30, Color(0.18, 0.4, 0.2)))
+	var r := _row(12)
+	var edit := LineEdit.new()
+	edit.theme = _theme
+	edit.text = Online.random_name() if joining else Online.player_name
+	edit.max_length = Online.NAME_MAX
+	edit.custom_minimum_size = Vector2(430, 62)
+	edit.add_theme_font_size_override("font_size", 26)
+	edit.add_theme_color_override("font_color", INK)
+	edit.add_theme_color_override("caret_color", INK)
+	edit.add_theme_color_override("selection_color", Color(0.55, 0.8, 1.0))
+	edit.add_theme_constant_override("caret_width", 3)
+	edit.add_theme_stylebox_override("normal", _flat(Color(0.92, 0.95, 0.97), 12, Color(0.6, 0.7, 0.8), 3, 16))
+	edit.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	r.add_child(edit)
+	var dice := _button("RANDOM", "button_rectangle_blue.png", Vector2(200, 62))
+	dice.add_theme_font_size_override("font_size", 21)
+	dice.pressed.connect(func() -> void: edit.text = Online.random_name())
+	r.add_child(dice)
+	v.add_child(r)
+	var error := _ink("", 19, Color(0.78, 0.2, 0.15))
+	v.add_child(error)
+
+	var buttons := _row(16)
+	var ok := _button("JOIN" if joining else "SAVE", "button_rectangle_depth_gloss.png", Vector2(240, 66))
+	ok.add_theme_font_size_override("font_size", 26)
+	var cancel := _button("CANCEL", "button_rectangle_red.png", Vector2(240, 66))
+	cancel.add_theme_font_size_override("font_size", 26)
+	cancel.pressed.connect(_close_popup)
+	buttons.add_child(ok)
+	buttons.add_child(cancel)
+	v.add_child(buttons)
+	var info := _ink("Everyone can see this name, so don't use your real one. Joining sends your name, scores and a random player ID to the game's server. You can delete them any time with LEAVE.", 15, Color(0.45, 0.5, 0.56))
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(info)
+
+	var popup := _popup
+	var submit := func() -> void:
+		if ok.disabled:
+			return
+		ok.disabled = true
+		error.text = "Checking..."
+		var res := await Online.set_player_name(edit.text)
+		if popup != _popup:
+			return  # closed while waiting
+		if not res["ok"]:
+			ok.disabled = false
+			error.text = Online.explain(res["error"])
+			return
+		_close_popup()
+		Sfx.play("power", -3.0)
+		_say("Welcome, %s!" % Online.player_name if joining else "You are now %s" % Online.player_name)
+		if _scores.visible:
+			_set_score_tab("week" if joining else _score_tab)
+	ok.pressed.connect(submit)
+	edit.text_submitted.connect(func(_text: String) -> void: submit.call())
+
+
+## Called when a run ends: sends it when the player has joined, and shows the rank.
+func send_run(world: String, meters: int, coins: int, seconds: int, score: int) -> void:
+	_over_rank.text = ""
+	if not Online.available() or score <= 0:
+		return
+	if not Tune.is_default():
+		_over_rank.text = "F1 tuning is changed, so this run stays offline."
+		return
+	Online.keep_run(world, meters, coins, seconds, score)
+	if not Online.joined():
+		_over_rank.text = "Tap SCORES to join the online leaderboard!"
+		return
+	_over_rank.text = "Sending your score..."
+	_ticket += 1
+	var ticket := _ticket
+	var r := await Online.send_run(world)
+	if ticket != _ticket:
+		return
+	if r["ok"] and r["board"]["me"] != null:
+		_over_rank.text = "You're #%d this week!   %s" % [int(r["board"]["me"]["rank"]), chase_text(r["board"])]
+	elif r["ok"]:
+		_over_rank.text = "Score sent!"
+	else:
+		_over_rank.text = "Score saved. It will be sent when you're back online."
+
+
 # ---------- public API ----------
 
 func show_menu() -> void:
@@ -789,6 +1249,7 @@ func show_menu() -> void:
 	_over.visible = false
 	_shop.visible = false
 	_missions.visible = false
+	_hide_scores()
 	_coin_badge.visible = true
 	_menu_best.text = "BEST  %d" % Save.best_score if Save.best_score > 0 else ""
 	_world_idx = maxi(Catalog.WORLD_ORDER.find(Save.world), 0)
@@ -806,6 +1267,7 @@ func show_hud() -> void:
 	_over.visible = false
 	_shop.visible = false
 	_missions.visible = false
+	_hide_scores()
 	_coin_badge.visible = false
 	set_hud(0, 0)
 	set_power("")
@@ -847,6 +1309,8 @@ func show_game_over(title: String, score: int, meters: int, coins: int, result: 
 	_over_stats.text = "%d m   -   %d coins" % [meters, coins]
 	if result.get("best", false):
 		_over_best.text = "NEW BEST!"
+	elif int(result.get("place", 0)) > 1:
+		_over_best.text = "Your #%d run ever!   Best  %d" % [int(result["place"]), Save.best_score]
 	elif result.get("world_best", false):
 		_over_best.text = "NEW BEST IN %s!" % str(Catalog.WORLDS[Save.world]["name"]).to_upper()
 	else:
