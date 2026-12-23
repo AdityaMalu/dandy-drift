@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   push:
     branches: [engine]
-    paths: [.github/workflows/android-engine.yml]
+    paths: [.github/workflows/android-engine.yml, .github/scripts/android_emulator_test.sh]
 
 permissions:
   contents: read
