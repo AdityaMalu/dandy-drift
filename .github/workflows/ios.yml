@@ -79,7 +79,14 @@ jobs:
           build -sdk iphoneos -destination "generic/platform=iOS"
           mv "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos" "$RUNNER_TEMP/device"
           # Godot 4.8's simulator library only has Intel code, so its test runs on an Intel Mac.
-          build -sdk iphonesimulator -destination "generic/platform=iOS Simulator" ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO
+          # AccessKit (screen reader support) has the opposite gap: no Intel code. The simulator
+          # test runs with accessibility off, so empty stand-ins are enough to link it.
+          nm -gU AccessKit.xcframework/ios-arm64-simulator/libaccesskit.a 2>/dev/null \
+            | awk '$2 == "T" && $3 ~ /^_accesskit_/ { print "void *" substr($3, 2) "(void) { return 0; }" }' | sort -u > "$RUNNER_TEMP/stubs.c"
+          wc -l "$RUNNER_TEMP/stubs.c"
+          xcrun -sdk iphonesimulator clang -target x86_64-apple-ios15.0-simulator -c "$RUNNER_TEMP/stubs.c" -o "$RUNNER_TEMP/stubs.o"
+          build -sdk iphonesimulator -destination "generic/platform=iOS Simulator" ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO \
+            OTHER_LDFLAGS="\$(inherited) $RUNNER_TEMP/stubs.o"
           mv "$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator" "$RUNNER_TEMP/simulator"
 
       - name: Package the .ipa

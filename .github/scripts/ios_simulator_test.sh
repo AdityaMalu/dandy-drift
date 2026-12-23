@@ -23,7 +23,7 @@ trap 'kill $SERVER 2>/dev/null || true; xcrun simctl shutdown "$UDID" || true' E
 xcrun simctl install "$UDID" "$APP"
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
 xcrun simctl launch --stdout="$PWD/$OUT/game.log" --stderr="$PWD/$OUT/game-errors.log" "$UDID" "$BUNDLE" \
-  -- --scores-test=user://shots --server=http://127.0.0.1:8787
+  --accessibility disabled -- --scores-test=user://shots --server=http://127.0.0.1:8787
 
 RESULT=""
 for i in $(seq 1 60); do
