@@ -48,8 +48,13 @@ jobs:
           pip install --quiet "scons==4.9.1"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
           python misc/scripts/install_swappy_android.py  # Google's frame pacing, for smooth motion
+      - name: Patch Godot 4.8 to compile for Android without Vulkan
+        run: |
+          F=platform/android/display_server_android.cpp
+          sed -i 's|^\tfree_vulkan_global_context();|#ifdef VULKAN_ENABLED\n&\n#endif|' $F
+          git diff --stat && git diff --quiet && exit 1 || git diff
       - name: Compile
-        run: scons $SCONS_FLAGS arch=${{ matrix.arch }} -j$(nproc) progress=no 2>&1 | grep -vE "^(Compiling|Generating|Building)" | tail -60; exit ${PIPESTATUS[0]}
+        run: scons -k $SCONS_FLAGS arch=${{ matrix.arch }} -j$(nproc) progress=no 2>&1 | grep -vE "^(Compiling|Generating|Building)" | tail -60; exit ${PIPESTATUS[0]}
       - run: find platform/android/java/lib/libs -name "*.so" -exec ls -la {} \;
       - uses: actions/upload-artifact@v4
         with:
