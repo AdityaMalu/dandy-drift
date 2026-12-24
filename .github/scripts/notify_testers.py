@@ -16,6 +16,7 @@ import urllib.request
 from email.message import EmailMessage
 
 API = "https://api.github.com"
+PLAY = "https://adityamalu.github.io/dandy-drift/"
 
 
 def env(name: str, required: bool = True) -> str:
@@ -100,6 +101,7 @@ Apple ID. Apple makes it expire after 7 days; refresh it with the same tool.</p>
         "Then open the downloaded file and tap Install. The first time, Android asks you to allow\n"
         "installs from your browser (\"Install unknown apps\"). Installing over the old version keeps your scores.\n\n"
         f"{ios_text}"
+        f"IN YOUR BROWSER\nNothing to install, on a phone or computer:\n{PLAY}\n\n"
         f"Release notes: {page}\n\nThanks for testing!\n"
     )
     notes_html = f"<pre style='white-space:pre-wrap;font-family:inherit'>{html.escape(notes[:3000])}</pre>" if notes else ""
@@ -113,6 +115,10 @@ border-radius:8px;text-decoration:none;font-weight:bold">Download the APK ({size
 <b>Install</b>. The first time, Android asks you to allow installs from your browser ("Install unknown apps").
 Installing over the old version keeps your scores.</p>
 {ios_html}
+<h3>In your browser</h3>
+<p><a href="{PLAY}" style="display:inline-block;background:#f2a900;color:#fff;padding:12px 22px;
+border-radius:8px;text-decoration:none;font-weight:bold">Play now</a></p>
+<p>Nothing to install, on a phone or computer. Progress is kept in that browser, separate from the app.</p>
 {notes_html}
 <p><a href="{html.escape(page)}">Full release page</a></p>
 <p>Thanks for testing!</p>
