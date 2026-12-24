@@ -119,6 +119,29 @@ func board(world: String, period: String) -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, "/v1/board?world=%s&period=%s" % [world, period])
 
 
+## Champion prizes this player has won and not collected: [{id, kind, date, score}].
+func prizes() -> Array:
+	if not joined():
+		return []
+	var r := await _request(HTTPClient.METHOD_GET, "/v1/rewards")
+	if not r["ok"]:
+		return []
+	var fresh: Array = []
+	var seen: Array = []
+	for p in r["rewards"]:
+		if Save.prizes_taken.has(str(p["id"])):
+			seen.append(str(p["id"]))  # paid out before, but the server didn't hear about it
+		elif Catalog.PRIZES.has(str(p["kind"])):
+			fresh.append(p)
+	if not seen.is_empty():
+		take_prizes(seen)
+	return fresh
+
+
+func take_prizes(ids: Array) -> void:
+	await _request(HTTPClient.METHOD_POST, "/v1/rewards", {"ids": ids})
+
+
 func report(pid: String) -> Dictionary:
 	return await _request(HTTPClient.METHOD_POST, "/v1/report", {"pid": pid})
 

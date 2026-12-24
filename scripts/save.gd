@@ -27,6 +27,7 @@ var upgrades: Dictionary = {}         # upgrade id -> level 0..5
 var skin: String = "classic"
 var skins_owned: Array = ["classic"]
 var second_chances: int = 0
+var prizes_taken: Array = []          # leaderboard prizes already paid out, newest last
 
 ## The garden: the newest flowers in planting order, and how many of each ever grew.
 const MAX_GARDEN := 60
@@ -104,6 +105,7 @@ func load_data() -> void:
 	skin = str(c.get_value("shop", "skin", "classic"))
 	skins_owned = c.get_value("shop", "skins_owned", ["classic"])
 	second_chances = int(c.get_value("shop", "second_chances", 0))
+	prizes_taken = c.get_value("shop", "prizes_taken", [])
 	missions = c.get_value("missions", "list", [])
 	missions_date = str(c.get_value("missions", "date", ""))
 	# Guard against stale or hand-edited data.
@@ -138,6 +140,7 @@ func save_data() -> void:
 	c.set_value("shop", "skin", skin)
 	c.set_value("shop", "skins_owned", skins_owned)
 	c.set_value("shop", "second_chances", second_chances)
+	c.set_value("shop", "prizes_taken", prizes_taken)
 	c.set_value("missions", "list", missions)
 	c.set_value("missions", "date", missions_date)
 	c.save(_path)
@@ -200,7 +203,7 @@ func owns_skin(id: String) -> bool:
 
 
 func buy_skin(id: String) -> bool:
-	if owns_skin(id) or not spend(int(Catalog.SKINS[id]["cost"])):
+	if owns_skin(id) or Catalog.SKINS[id].has("prize") or not spend(int(Catalog.SKINS[id]["cost"])):
 		return false
 	skins_owned.append(id)
 	skin = id
@@ -212,6 +215,21 @@ func select_skin(id: String) -> void:
 	if owns_skin(id):
 		skin = id
 		save_data()
+
+
+## Pays out a champion's prize, once: coins, and its skin. Returns true when the skin is new.
+func take_prize(id: String, kind: String) -> bool:
+	if prizes_taken.has(id):
+		return false
+	prizes_taken.append(id)
+	prizes_taken = prizes_taken.slice(-100)
+	var prize: Dictionary = Catalog.PRIZES[kind]
+	var is_new := not owns_skin(prize["skin"])
+	if is_new:
+		skins_owned.append(prize["skin"])
+		skin = prize["skin"]
+	add_coins(int(prize["coins"]))
+	return is_new
 
 
 func buy_second_chance() -> bool:

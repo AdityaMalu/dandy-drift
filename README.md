@@ -1,7 +1,7 @@
 # Dandy Drift
 
 A free, open-source **draw-to-bounce** endless drifter made with [Godot 4.8](https://godotengine.org).
-Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying across three worlds.
+Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying across six worlds.
 
 ![Gameplay](docs/screenshot-play.png)
 
@@ -40,9 +40,9 @@ Every coin you collect is banked when the run ends. Spend coins on:
 
 | What | Where | Details |
 |---|---|---|
-| **Worlds** | Menu, with the arrows next to the world name | **Sunny Meadow** (free). **Seaside Cliffs** (600): sea breezes push Dandy back and forth. **Snowy Peaks** (1500): icy vines bounce 12% harder but crack 1.6 s after you draw them, and the sky ceiling is lower. |
+| **Worlds** | Menu, with the arrows next to the world name | **Sunny Meadow** (free). **Seaside Cliffs** (600): sea breezes push Dandy back and forth. **Snowy Peaks** (1500): icy vines bounce 12% harder but crack 1.6 s after you draw them, and the sky ceiling is lower. **Sunset Dunes** (2200): columns of warm air lift Dandy up. **Candy Hills** (3200): the cake ground bounces your first fall of each run. **Moonlit Vale** (4500): low gravity under the stars. |
 | **Upgrades** | Shop → Upgrades | 5 levels each. **Longer Vines** (+40 px), **Power-up Time** (+15% gust and magnet), **Coin Bonus** (+10% coins banked). |
-| **Skins** | Shop → Skins | Classic, Golden (400), Blossom (400), Frost (800), Rainbow (1500). Looks only. |
+| **Skins** | Shop → Skins | Classic, Golden (400), Blossom (400), Mint (400), Bumble (600), Peppermint (700), Frost (800), Ember (1000), Midnight (1200), Rainbow (1500), Galaxy (2500). Looks only. **Daystar** and **Champion** can only be won, see *High scores* below. |
 | **Second Chance** | Shop → Boosts | 150 each, hold up to 5. Used automatically the first time Dandy falls in a run: it springs back up with 2 s of invulnerability. |
 
 **Daily missions** (menu → Missions): three new missions every day, such as "Collect 50 coins in one run". Finishing one pays 40–120 coins.
@@ -92,7 +92,7 @@ Re-send manually from *Actions → Email testers about a new release → Run wor
 - `scripts/entity.gd`: coins, critters, spikes and power-ups
 - `scripts/backdrop.gd`: sky, sun, clouds and parallax hills
 - `scripts/flower.gd`: garden flowers, drawn in code
-- `scripts/decor.gd`: scenery per world (cottages, beach umbrellas, pines, igloos)
+- `scripts/decor.gd`: scenery per world (cottages, beach umbrellas, igloos, cacti, sweets, mushrooms)
 - `scripts/ui.gd`: menus, shop, missions and HUD
 - `scripts/catalog.gd`: worlds, upgrades, skins, boosts and mission templates (prices live here)
 - `scripts/tune.gd`, `scripts/tune_panel.gd`: feel values and the F1 panel
@@ -102,12 +102,13 @@ Re-send manually from *Actions → Email testers about a new release → Run wor
 
 ## High scores and online leaderboard
 **SCORES** shows your 10 best runs, saved on the device, and a flag marks your best distance in each world.
-Players can also pick a name and join an online leaderboard: a weekly and an all-time top 10 for each world, plus their own rank and the players just above and below.
+Players can also pick a name and join an online leaderboard: a daily, a weekly and an all-time top 10 for each world and for all worlds together, plus their own rank and the players just above and below.
+**Champions:** whoever has the best run over all worlds when the day ends (midnight UTC) wins 300 coins and the Daystar skin. The best run of the week (it ends on Monday, 00:00 UTC) wins 1500 coins and the Champion skin. The game hands over the prize the next time the winner opens the menu online. Prizes are in-game coins and skins only.
 The server is a small Cloudflare Worker in [`server/`](server/README.md). Its address is `SERVER_URL` in `scripts/online.gd`; leave that empty to build a fully offline game.
 
 ## Testing
-- `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all three worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
-- `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings and the tutorial. Add `--https-check` to also read the live leaderboard over a secure connection.
+- `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all six worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
+- `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings, the newer worlds and the tutorial. Add `--https-check` to also read the live leaderboard over a secure connection.
 - `node server/dev/dev.mjs --seed`, then `godot --path . -- --scores-test=<folder> --server=http://127.0.0.1:8787`, plays through the high score screens against a local server.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
 

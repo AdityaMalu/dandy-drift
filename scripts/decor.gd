@@ -1,12 +1,16 @@
 extends RefCounted
 ## Builds ground decoration per world: cottages and fences in the meadow,
-## umbrellas and beach huts by the sea, pines and igloos in the snow.
+## umbrellas and beach huts by the sea, pines and igloos in the snow, cacti in the
+## desert, sweets in Candy Hills, and mushrooms and sleeping cottages at night.
 
 const T := 70.0
 const H := "res://assets/houses/"
 const W := "res://assets/world/"
 const SEA := "res://assets/worlds/seaside/"
 const SNOW := "res://assets/worlds/snowy/"
+const DESERT := "res://assets/worlds/desert/"
+const CANDY := "res://assets/worlds/candy/"
+const MOON := "res://assets/worlds/moon/"
 
 
 ## Returns [node, width] for the next piece of scenery in a world.
@@ -21,6 +25,16 @@ static func piece(rng: RandomNumberGenerator, world: String) -> Array:
 			if r < 0.45:
 				return pine(rng)
 			return snow_prop(rng)
+		"desert":
+			return desert_prop(rng)
+		"candy":
+			return candy_prop(rng)
+		"moon":
+			if rng.randf() < 0.2:
+				var cottage := house(rng)
+				cottage[0].modulate = Color(0.5, 0.52, 0.82)
+				return cottage
+			return moon_prop(rng)
 	return house(rng) if rng.randf() < 0.32 else prop(rng)
 
 
@@ -199,5 +213,103 @@ static func snow_prop(rng: RandomNumberGenerator) -> Array:
 			f.modulate = Color(0.9, 0.95, 1.0)
 		width = n * T
 	var s := rng.randf_range(0.8, 1.0)
+	root.scale = Vector2.ONE * s
+	return [root, width * s]
+
+
+static func desert_prop(rng: RandomNumberGenerator) -> Array:
+	var root := Node2D.new()
+	var roll := rng.randf()
+	var width := T
+	var s := rng.randf_range(0.8, 1.0)
+	if roll < 0.5:
+		_tile(root, DESERT + "cactus.png", 0, 0)
+		s = rng.randf_range(1.0, 2.3)
+	elif roll < 0.8:
+		# Sandstone rocks, sometimes a pair.
+		for i in rng.randi_range(1, 2):
+			_tile(root, W + "rock.png", i * 0.8, 0)
+			width = (i * 0.8 + 1.0) * T
+		root.modulate = Color(1.0, 0.76, 0.56)
+		s = rng.randf_range(0.9, 1.7)
+	else:
+		var n := rng.randi_range(2, 4)
+		for i in n:
+			_tile(root, W + ("fenceBroken.png" if rng.randf() < 0.5 else "fence.png"), i, 0)
+		width = n * T
+	root.scale = Vector2.ONE * s
+	return [root, width * s]
+
+
+static func candy_prop(rng: RandomNumberGenerator) -> Array:
+	var root := Node2D.new()
+	var roll := rng.randf()
+	var width := T
+	if roll < 0.32:
+		# A lollipop tree.
+		var h := rng.randi_range(1, 2)
+		for r in h:
+			_tile(root, CANDY + "lollipopBase.png", 0, r)
+		var top: String = ["lollipopGreen", "lollipopRed", "lollipopWhiteRed", "lollipopFruitGreen", "lollipopFruitRed", "lollipopFruitYellow"][rng.randi() % 6]
+		_tile(root, CANDY + top + ".png", 0, h - 0.15)
+		root.scale = Vector2.ONE * rng.randf_range(1.1, 1.5)
+		return [root, width * root.scale.x]
+	elif roll < 0.5:
+		# Striped candy hills with smooth tops.
+		var n := rng.randi_range(1, 2)
+		for i in n:
+			var h := rng.randi_range(1, 2)
+			for r in h:
+				_tile(root, CANDY + "hillCanePink.png", i, r)
+			_tile(root, CANDY + "hillCanePinkTop.png", i, h)
+		width = n * T
+	elif roll < 0.62:
+		_tile(root, CANDY + "canePink.png", 0, 0)
+		_tile(root, CANDY + "canePinkTop.png", 0, 1)
+	elif roll < 0.76:
+		# A cupcake with cream and a cherry.
+		_tile(root, CANDY + "cupCake.png", 0, 0)
+		_tile(root, CANDY + ["creamPink", "creamVanilla", "creamMocca"][rng.randi() % 3] + ".png", 0, 1)
+		_tile(root, CANDY + "cherry.png", 0.1, 1.55)
+		root.scale = Vector2.ONE * rng.randf_range(0.9, 1.2)
+		return [root, width * root.scale.x]
+	elif roll < 0.9:
+		var n := rng.randi_range(2, 3)
+		for i in n:
+			_tile(root, CANDY + ["candyBlue", "candyGreen", "candyRed", "candyYellow"][rng.randi() % 4] + ".png", i * 0.65, 0)
+		width = (n * 0.65 + 0.35) * T
+	else:
+		_tile(root, CANDY + ("waffleChoco.png" if rng.randf() < 0.5 else "wafflePink.png"), 0, 0)
+	var s := rng.randf_range(0.8, 1.05)
+	root.scale = Vector2.ONE * s
+	return [root, width * s]
+
+
+static func moon_prop(rng: RandomNumberGenerator) -> Array:
+	var root := Node2D.new()
+	var roll := rng.randf()
+	var width := T
+	var s := rng.randf_range(0.9, 1.3)
+	if roll < 0.4:
+		# Tall glowing mushrooms.
+		var tall := _tile(root, MOON + ("tallShroom_red.png" if rng.randf() < 0.5 else "tallShroom_tan.png"), 0, 0)
+		tall.position.y = -tall.texture.get_height()
+		var glow := Sprite2D.new()
+		glow.texture = load("res://assets/fx/circle_05.png")
+		glow.position = Vector2(tall.texture.get_width() * 0.5, tall.position.y + 14)
+		glow.scale = Vector2.ONE * 0.38
+		glow.modulate = Color(0.75, 0.85, 1.0, 0.28)
+		root.add_child(glow)
+		width = tall.texture.get_width()
+	elif roll < 0.65:
+		for i in rng.randi_range(1, 3):
+			var tiny := _tile(root, MOON + ("tinyShroom_red.png" if rng.randf() < 0.5 else "tinyShroom_tan.png"), i * 0.6, 0)
+			tiny.position.y = -tiny.texture.get_height()
+			width = (i * 0.6 + 1.0) * T
+	elif roll < 0.85:
+		_tile(root, MOON + "plantPurple.png", 0, 0)
+	else:
+		var rock := _tile(root, W + "rock.png", 0, 0)
+		rock.modulate = Color(0.62, 0.62, 0.9)
 	root.scale = Vector2.ONE * s
 	return [root, width * s]

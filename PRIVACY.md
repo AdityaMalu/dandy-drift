@@ -1,6 +1,6 @@
 # Privacy Policy for Dandy Drift
 
-_Last updated: 23 December 2026_
+_Last updated: 24 December 2026_
 
 Dandy Drift is a free, open-source game ("the app"). This policy explains what happens to your information when you play it.
 
@@ -11,6 +11,7 @@ Dandy Drift is a free, open-source game ("the app"). This policy explains what h
 Nothing about you is sent until you pick a name and tap **JOIN**. After that we store:
 - **The name you pick.** Other players can see it, so please don't use your real name.
 - **Your best scores** in each world (score, distance, coins and when you played). Other players can see your score and distance.
+- **Wins:** if you have the best run of a day or week, we note it so the game can give you the prize. Other players can see the name and score of the last champion.
 - **A random player ID** made on your device. It is not linked to your phone, email or any other account.
 - **Reports** you make about other players' names, so that each player counts once.
 
@@ -18,9 +19,9 @@ Opening the leaderboard without joining downloads the scores but stores nothing 
 
 The server runs on Cloudflare. Like any website, Cloudflare handles your IP address to deliver the data and block abuse. We don't store IP addresses in our database. Data is encrypted while it is sent.
 
-**How long we keep it:** weekly scores are deleted after about 8 weeks. Your name and all-time scores stay until you delete them.
+**How long we keep it:** daily and weekly scores and wins are deleted after about 8 weeks. Your name and all-time scores stay until you delete them.
 
-**Deleting it:** tap **SCORES → LEAVE** in the game. This deletes your name, scores, player ID and reports from the server straight away. If you uninstalled the game without leaving, open an issue at the address below with your leaderboard name and score, and we will remove them.
+**Deleting it:** tap **SCORES → LEAVE** in the game. This deletes your name, scores, wins, player ID and reports from the server straight away. If you uninstalled the game without leaving, open an issue at the address below with your leaderboard name and score, and we will remove them.
 
 ## What stays on your device
 The app saves your progress (scores, coins, unlocked items, garden, missions and settings) in its private storage. Uninstalling the app deletes it.

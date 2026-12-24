@@ -9,6 +9,11 @@ const LOOKS := {
 	"meadow": {"sky": ["4aa8e6", "d4f1ff"], "far": Color(0.72, 0.9, 0.66), "near": Color(0.5, 0.79, 0.43), "sun": Color(1, 1, 1)},
 	"seaside": {"sky": ["2fa6dd", "ffe9c9"], "far": Color(0.86, 0.78, 0.6), "near": Color(0.3, 0.72, 0.78), "sun": Color(1, 0.96, 0.9)},
 	"snowy": {"sky": ["86b3d9", "eef6fb"], "far": Color(0.86, 0.93, 1.0), "near": Color(0.96, 0.98, 1.0), "sun": Color(1, 1, 1, 0.75)},
+	"desert": {"sky": ["f0885a", "ffe9b8"], "far": Color(1.12, 0.64, 0.4), "near": Color(1.42, 0.86, 0.48), "sun": Color(1, 0.9, 0.8),
+		"cloud": Color(1.0, 0.88, 0.8, 0.8)},
+	"candy": {"sky": ["f59ccb", "fff3e6"], "far": Color(0.99, 0.79, 0.89), "near": Color(0.72, 0.92, 0.82), "sun": Color(1, 1, 1)},
+	"moon": {"sky": ["0e1740", "56549c"], "far": Color(0.27, 0.28, 0.52), "near": Color(0.2, 0.21, 0.42), "sun": Color(1, 1, 1),
+		"cloud": Color(0.5, 0.52, 0.82, 0.4), "night": true},
 }
 
 var world := "meadow"
@@ -23,12 +28,29 @@ var _t := 0.0
 ## A friendly, softly glowing sun with slowly turning rays.
 class Sun extends Node2D:
 	var t := 0.0
+	var night := false            # a moon instead, in a sky full of stars
 
 	func _process(delta: float) -> void:
 		t += delta
 		queue_redraw()
 
+	func _draw_night() -> void:
+		var w := get_viewport_rect().size.x
+		for i in 90:
+			var at := Vector2(fmod(i * 197.3, w), 12.0 + fmod(i * 83.7, 430.0)) - position
+			var size := 1.0 + (i % 4) * 0.55
+			draw_circle(at, size, Color(1.0, 0.98, 0.85, 0.55 + 0.4 * sin(t * (0.8 + (i % 5) * 0.35) + i)))
+		draw_circle(Vector2.ZERO, 112.0, Color(0.9, 0.92, 1.0, 0.08))
+		draw_circle(Vector2.ZERO, 84.0, Color(0.9, 0.92, 1.0, 0.12))
+		draw_circle(Vector2.ZERO, 62.0, Color(0.93, 0.92, 0.8), true, -1.0, true)
+		draw_circle(Vector2(-4, -4), 56.0, Color(1.0, 0.98, 0.88), true, -1.0, true)
+		for c in [[-22, -14, 12], [16, 12, 15], [18, -26, 7], [-14, 26, 8]]:
+			draw_circle(Vector2(c[0], c[1]), c[2], Color(0.88, 0.86, 0.74), true, -1.0, true)
+
 	func _draw() -> void:
+		if night:
+			_draw_night()
+			return
 		draw_circle(Vector2.ZERO, 120.0, Color(1.0, 0.95, 0.6, 0.12))
 		draw_circle(Vector2.ZERO, 88.0, Color(1.0, 0.93, 0.55, 0.18))
 		for i in 12:
@@ -77,9 +99,11 @@ func set_world(id: String) -> void:
 	gt.height = 256
 	_sky.texture = gt
 	_sun.modulate = look["sun"]
+	_sun.night = look.get("night", false)
+	var cloud: Color = look.get("cloud", Color(1, 1, 1, 0.92))
 
 	# Far clouds band, distant hills, near hills (Kenney silhouettes, tinted).
-	_add_layer(BG + "bg_layer2.png", Color(1, 1, 1, 0.75), Vector2(0.05, 0.25), 0.62, 300.0, 680.0)
+	_add_layer(BG + "bg_layer2.png", Color(cloud, cloud.a * 0.8), Vector2(0.05, 0.25), 0.62, 300.0, 680.0)
 	match world:
 		"seaside":
 			_add_layer(BG + "bg_layer3.png", look["far"], Vector2(0.14, 0.5), 0.62, 470.0, 1290.0)
@@ -90,7 +114,7 @@ func set_world(id: String) -> void:
 		_:
 			_add_layer(BG + "bg_layer3.png", look["far"], Vector2(0.14, 0.5), 0.62, 430.0, 1290.0)
 			_add_layer(BG + "bg_layer4.png", look["near"], Vector2(0.28, 0.75), 0.58, 505.0, 1290.0)
-	_add_clouds()
+	_add_clouds(cloud)
 	_set_snow(world == "snowy")
 
 
@@ -141,7 +165,7 @@ func _add_sea() -> void:
 	_layers.append(par)
 
 
-func _add_clouds() -> void:
+func _add_clouds(tint: Color) -> void:
 	var par := Parallax2D.new()
 	par.scroll_scale = Vector2(0.1, 0.3)
 	par.repeat_size = Vector2(2600, 0)
@@ -154,7 +178,7 @@ func _add_clouds() -> void:
 		c.texture = load(BG + "cloud%d.png" % (i % 3 + 1))
 		c.position = Vector2(i * 370.0 + rng.randf_range(0, 160), rng.randf_range(60, 250))
 		c.scale = Vector2.ONE * rng.randf_range(0.8, 1.4)
-		c.modulate = Color(1, 1, 1, 0.92)
+		c.modulate = tint
 		par.add_child(c)
 	add_child(par)
 	_layers.append(par)

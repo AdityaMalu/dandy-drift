@@ -17,6 +17,7 @@ npx wrangler d1 create dandy-drift          # copy the database_id into wrangler
 npx wrangler d1 execute dandy-drift --remote --file schema.sql
 npx wrangler deploy                          # prints the server's address
 ```
+Updating a server from before game version 1.5: run `schema.sql` again (it only adds what is missing), then `migrations/v1.5.sql` the same way, then deploy.
 Put that address in `SERVER_URL` in `scripts/online.gd` and release a new version of the game.
 
 ## Cheating and rude names

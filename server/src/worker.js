@@ -1,17 +1,23 @@
 // Dandy Drift leaderboard: a small Cloudflare Worker backed by a D1 database.
 //
-//   GET    /v1/board?world=meadow&period=week|all   top 10, plus your rank and neighbours
+//   GET    /v1/board?world=meadow|any&period=day|week|all   top 10, plus your rank and neighbours
 //   POST   /v1/player  {name}                       join, or change your name
 //   DELETE /v1/player                               delete your name and every score
 //   POST   /v1/score   {world, meters, coins, bonus, seconds, age}
 //   POST   /v1/report  {pid}                        report a player's name
+//   GET    /v1/rewards                              champion prizes you haven't collected
+//   POST   /v1/rewards {ids}                        marks prizes as collected
+//
+// World "any" holds each player's best run over all worlds. Whoever leads it when a
+// day or a week ends is that day's or week's champion.
 //
 // A player is a random secret kept on their device and sent as a Bearer token.
 // Only its SHA-256 hash is stored.
 
 import { checkName, nameKey } from "./names.js";
 
-export const WORLDS = ["meadow", "seaside", "snowy"];
+export const WORLDS = ["meadow", "seaside", "snowy", "desert", "candy", "moon"];
+const ANY = "any";
 const COIN_POINTS = 5;          // must match COIN_POINTS in scripts/game.gd
 const MAX_SPEED = 37.5;         // m/s: the game's 1500 px/s speed cap at 40 px per metre
 const MAX_COINS_PER_M = 1.2;    // densest coin pattern the game spawns
@@ -21,6 +27,8 @@ const MAX_AGE_S = 14 * 86400;   // runs played offline can be sent up to two wee
 const CLOCK_SLACK_S = 30;
 const REPORTS_TO_HIDE = 3;
 const KEEP_WEEKS = 8;
+const DAY = 86400e3;
+const SETTLE_MS = 5 * 60e3;     // runs that finish right at midnight get this long to arrive
 const TOP = 10;
 
 class HttpError extends Error {
@@ -38,6 +46,9 @@ export function weekOf(ms) {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return d.toISOString().slice(0, 10);
 }
+
+/** The board key of a UTC day. The prefix keeps it apart from a week's Monday. */
+export const dayOf = (ms) => `d:${new Date(ms).toISOString().slice(0, 10)}`;
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -111,6 +122,7 @@ async function deletePlayer(db, id) {
     await db.batch([
       db.prepare("DELETE FROM scores WHERE player_id = ?").bind(id),
       db.prepare("DELETE FROM last_runs WHERE player_id = ?").bind(id),
+      db.prepare("DELETE FROM awards WHERE player_id = ?").bind(id),
       db.prepare("DELETE FROM reports WHERE pid = ? OR reporter = ?").bind(player.pid, id),
       db.prepare("DELETE FROM players WHERE id = ?").bind(id),
     ]);
@@ -163,10 +175,12 @@ async function addScore(db, id, data, now) {
   await db.batch([
     db.prepare(`INSERT INTO last_runs (player_id, world, at) VALUES (?, ?, ?)
       ON CONFLICT (player_id, world) DO UPDATE SET at = excluded.at`).bind(id, data.world, now),
-    upsert.bind(data.world, "all", id, score, meters, coins, at),
-    upsert.bind(data.world, weekOf(at), id, score, meters, coins, at),
+    ...[data.world, ANY].flatMap((world) => ["all", weekOf(at), dayOf(at)].map((period) =>
+      upsert.bind(world, period, id, score, meters, coins, at))),
   ]);
-  return { score, board: await board(db, id, data.world, "week", now) };
+  const [week, today] = await Promise.all([
+    board(db, id, data.world, "week", now), board(db, id, ANY, "day", now)]);
+  return { score, board: week, today: today.me && today.me.rank };
 }
 
 const ROW = `SELECT s.score, s.meters, s.at, s.player_id, p.pid, p.name, p.hidden
@@ -181,9 +195,9 @@ function publicRow(r, rank, me) {
 }
 
 async function board(db, me, world, which, now) {
-  if (!WORLDS.includes(world)) throw new HttpError(400, "bad_world");
-  if (which !== "week" && which !== "all") throw new HttpError(400, "bad_period");
-  const period = which === "all" ? "all" : weekOf(now);
+  if (!WORLDS.includes(world) && world !== ANY) throw new HttpError(400, "bad_world");
+  if (!["day", "week", "all"].includes(which)) throw new HttpError(400, "bad_period");
+  const period = which === "all" ? "all" : which === "day" ? dayOf(now) : weekOf(now);
 
   const [topRows, [{ total }], [mine]] = await readAll(db, [
     db.prepare(`${ROW} ORDER BY s.score DESC, s.at, s.player_id LIMIT ${TOP}`).bind(world, period),
@@ -192,7 +206,11 @@ async function board(db, me, world, which, now) {
   ]);
   const top = topRows.map((r, i) => publicRow(r, i + 1, me));
   const out = { world, period: which, top, total, me: null, above: null, below: null };
-  if (which === "week") out.ends_in = Math.max(0, Math.floor((Date.parse(period) + 7 * 86400e3 - now) / 1000));
+  if (which !== "all") {
+    const ends = which === "day" ? Date.parse(period.slice(2)) + DAY : Date.parse(period) + 7 * DAY;
+    out.ends_in = Math.max(0, Math.floor((ends - now) / 1000));
+  }
+  if (which !== "all" && world === ANY) out.champion = await lastChampion(db, me, which, now);
 
   if (!mine) return out;
   const key = [mine.score, mine.at, mine.player_id];
@@ -209,6 +227,50 @@ async function board(db, me, world, which, now) {
   if (above) out.above = publicRow(above, rank - 1, me);
   if (below) out.below = publicRow(below, rank + 1, me);
   return out;
+}
+
+// ---------------- champions ----------------
+
+const lastPeriod = (which, now) => which === "day" ? dayOf(now - SETTLE_MS - DAY) : weekOf(now - SETTLE_MS - 7 * DAY);
+
+/** Fixes the champions of the days and weeks that are over. A result never changes
+ *  afterwards, even if an older offline run arrives later. */
+export async function crown(db, now, days = 1, weeks = 1) {
+  const periods = [];
+  for (let i = 0; i < days; i++) periods.push(lastPeriod("day", now - i * DAY));
+  for (let i = 0; i < weeks; i++) periods.push(lastPeriod("week", now - i * 7 * DAY));
+  await db.batch(periods.map((p) => db.prepare(`
+    INSERT OR IGNORE INTO awards (period, player_id, score, at)
+      SELECT period, player_id, score, ?1 FROM scores WHERE world = '${ANY}' AND period = ?2
+      ORDER BY score DESC, at, player_id LIMIT 1`).bind(now, p)));
+}
+
+async function lastChampion(db, me, which, now) {
+  await crown(db, now);
+  const r = await db.prepare(`SELECT a.score, a.at, a.player_id, p.pid, p.name, p.hidden
+    FROM awards a JOIN players p ON p.id = a.player_id WHERE a.period = ?`).bind(lastPeriod(which, now)).first();
+  if (!r) return null;
+  const { name, score, me: mine } = publicRow(r, 1, me);
+  return { name, score, me: mine };
+}
+
+async function rewards(db, id, now) {
+  await requirePlayer(db, id);
+  await crown(db, now);
+  const { results } = await db.prepare("SELECT period, score FROM awards WHERE player_id = ? AND claimed = 0 ORDER BY at, period")
+    .bind(id).all();
+  return { rewards: results.map((r) => ({
+    id: r.period, kind: r.period.startsWith("d:") ? "day" : "week", date: r.period.replace("d:", ""), score: r.score })) };
+}
+
+async function claimRewards(db, id, data) {
+  await requirePlayer(db, id);
+  if (!Array.isArray(data.ids) || !data.ids.length || data.ids.length > 20 || data.ids.some((x) => typeof x !== "string")) {
+    throw new HttpError(400, "bad_claim");
+  }
+  await db.batch(data.ids.map((p) =>
+    db.prepare("UPDATE awards SET claimed = 1 WHERE period = ? AND player_id = ?").bind(p, id)));
+  return { claimed: true };
 }
 
 // ---------------- entry points ----------------
@@ -229,14 +291,20 @@ async function route(request, env, now) {
     case "DELETE /v1/player": return deletePlayer(db, id);
     case "POST /v1/score": return addScore(db, id, await body(request), now);
     case "POST /v1/report": return report(db, id, await body(request), now);
+    case "GET /v1/rewards": return rewards(db, id, now);
+    case "POST /v1/rewards": return claimRewards(db, id, await body(request));
     default: throw new HttpError(404, "not_found");
   }
 }
 
-/** Removes weekly boards nobody can open any more. */
+/** Removes daily and weekly boards nobody can open any more, and very old prizes. */
 export async function cleanUp(db, now) {
-  await db.prepare("DELETE FROM scores WHERE period <> 'all' AND period < ?")
-    .bind(weekOf(now - KEEP_WEEKS * 7 * 86400e3)).run();
+  const old = now - KEEP_WEEKS * 7 * DAY;
+  await db.batch([
+    db.prepare("DELETE FROM scores WHERE period GLOB '[0-9]*' AND period < ?").bind(weekOf(old)),
+    db.prepare("DELETE FROM scores WHERE period GLOB 'd:*' AND period < ?").bind(dayOf(old)),
+    db.prepare("DELETE FROM awards WHERE at < ?").bind(old),
+  ]);
 }
 
 export default {
@@ -249,5 +317,8 @@ export default {
       return reply({ error: "server_error" }, 500);
     }
   },
-  async scheduled(_event, env) { await cleanUp(env.DB, Date.now()); },
+  async scheduled(_event, env) {
+    await crown(env.DB, Date.now(), 3, 2);  // a few extra, in case an earlier night was missed
+    await cleanUp(env.DB, Date.now());
+  },
 };

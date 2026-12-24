@@ -39,18 +39,22 @@ GROW YOUR GARDEN
 CHASE HIGH SCORES
 • Perfect Bounce: hit the middle of your vine for extra height and streak points
 • Your 10 best runs, and a flag at your record to fly past
-• Optional online leaderboard: weekly and all-time top 10, plus your own rank
+• Optional online leaderboard: daily, weekly and all-time top 10, plus your own rank
+• Be the champion of the day or week to win coins and a special skin
 
 SPEND YOUR COINS
 • Upgrades: longer vines, longer power-ups and a coin bonus
-• Five Dandy skins: Classic, Golden, Blossom, Frost and Rainbow
+• 13 Dandy skins, from Mint and Bumble to Galaxy, and two that only champions can win
 • Second Chance: spring back up once when you fall
 • Three new daily missions every day, with coin rewards
 
-THREE WORLDS TO EXPLORE
+SIX WORLDS TO EXPLORE
 • Sunny Meadow: rolling hills and cottages with striped awnings
 • Seaside Cliffs: sea breezes push you back and forth
 • Snowy Peaks: icy vines are extra bouncy, but they crack fast
+• Sunset Dunes: ride columns of warm air into the sky
+• Candy Hills: soft cake bounces your first fall
+• Moonlit Vale: float through low gravity under the stars
 
 FAIR AND FRIENDLY
 • No ads

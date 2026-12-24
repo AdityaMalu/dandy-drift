@@ -62,6 +62,41 @@ var _breeze_t := 0.0
 var _wind_fx: Node2D
 
 
+var _thermals: Array = []         # x of each column of warm air (Sunset Dunes)
+var _next_thermal_x := 0.0
+var _thermal_fx: Node2D
+var _soft_landing := false        # the cake can still save Dandy (Candy Hills)
+
+const THERMAL_W := 180.0
+const THERMAL_LIFT := 1900.0      # px/s^2, twice gravity
+const THERMAL_MAX_UP := 640.0
+
+
+## Columns of rising warm air: wavy streaks climbing from the ground.
+class Thermals extends Node2D:
+	var columns: Array = []
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		for x: float in columns:
+			for k in 4:
+				var w := THERMAL_W * (0.28 + k * 0.24)
+				draw_rect(Rect2(x - w * 0.5, 40.0, w, GROUND_Y - 40.0), Color(1.0, 0.95, 0.75, 0.05))
+			for i in 9:
+				var rise := fposmod(_t * (170.0 + (i % 3) * 45.0) + i * 97.0, 600.0)
+				var y := GROUND_Y - rise
+				var at := x + (i - 4) * THERMAL_W * 0.105
+				var a := 0.6 * sin(PI * rise / 600.0)
+				var pts := PackedVector2Array()
+				for j in 7:
+					pts.append(Vector2(at + sin(_t * 3.0 + i + j * 0.9) * 5.0, y + j * 9.0))
+				draw_polyline(pts, Color(1.0, 0.97, 0.85, a), 3.5, true)
+
+
 ## Streaks of wind that drift across the screen while a sea breeze blows.
 class WindLines extends Node2D:
 	var strength := 0.0           # -1..1, sign is the direction
@@ -233,6 +268,10 @@ func _ready() -> void:
 	_ceiling_cue = CeilingCue.new()
 	_ceiling_cue.z_index = 4
 	add_child(_ceiling_cue)
+	_thermal_fx = Thermals.new()
+	_thermal_fx.columns = _thermals
+	_thermal_fx.z_index = -2
+	add_child(_thermal_fx)
 	_wind_fx = WindLines.new()
 	_wind_fx.z_index = 4
 	add_child(_wind_fx)
@@ -317,6 +356,9 @@ const GROUND_TEX := {
 	"meadow": ["res://assets/world/grassMid.png", "res://assets/world/grassCenter.png"],
 	"seaside": ["res://assets/worlds/seaside/sandMid.png", "res://assets/worlds/seaside/sandCenter.png"],
 	"snowy": ["res://assets/worlds/snowy/tundraMid.png", "res://assets/worlds/snowy/tundraCenter.png"],
+	"desert": ["res://assets/worlds/seaside/sandMid.png", "res://assets/worlds/seaside/sandCenter.png"],
+	"candy": ["res://assets/worlds/candy/cakeMid.png", "res://assets/worlds/candy/cakeCenter.png"],
+	"moon": ["res://assets/worlds/moon/stoneMid.png", "res://assets/worlds/moon/stoneCenter.png"],
 }
 
 
@@ -329,6 +371,12 @@ func _apply_world(id: String) -> void:
 	_backdrop.set_world(id)
 	_ground[0].texture = _t2d(GROUND_TEX[id][0])
 	_ground[1].texture = _t2d(GROUND_TEX[id][1])
+	for g in _ground:
+		g.modulate = {"desert": Color(1.0, 0.84, 0.66), "moon": Color(0.6, 0.6, 0.88)}.get(id, Color.WHITE)
+
+
+func _gravity() -> float:
+	return Tune.v("gravity") * float(_world.get("gravity_mul", 1.0))
 
 
 func _on_world_browsed(id: String) -> void:
@@ -379,6 +427,9 @@ func _reset_world() -> void:
 	_breeze_goal = 0.0
 	_breeze_t = _rng.randf_range(3.0, 5.0)
 	_wind_fx.strength = 0.0
+	_thermals.clear()
+	_next_thermal_x = 1300.0
+	_soft_landing = _world.get("soft_ground", false)
 	_start_x = 0.0
 	_coins = 0
 	_meters = 0
@@ -642,7 +693,9 @@ func _step_puff(dt: float) -> void:
 			puff.gust_time = 0.0
 			v.y = -420.0
 	else:
-		v.y = minf(v.y + Tune.v("gravity") * dt, Tune.v("max_fall"))
+		v.y = minf(v.y + _gravity() * dt, Tune.v("max_fall"))
+		if _in_thermal(puff.position.x) and v.y > -THERMAL_MAX_UP:
+			v.y = maxf(v.y - THERMAL_LIFT * dt, -THERMAL_MAX_UP)
 		# A gentle breeze slowly eases Dandy back toward the scroll speed.
 		v.x = lerpf(v.x, _base_speed, 1.0 - exp(-Tune.v("wind") * dt))
 		v.x += _breeze * dt
@@ -695,6 +748,15 @@ func _step_puff(dt: float) -> void:
 			puff.squash(Vector2.UP)
 			_burst(puff.position, "res://assets/fx/circle_05.png", 16, Color(0.7, 0.9, 1.0, 0.9), 260.0, 0.6, 0.04, 0.08, Vector2.ZERO)
 			Sfx.play("shield_pop")
+		elif _soft_landing:
+			_soft_landing = false
+			puff.position.y = GROUND_Y - 20.0
+			puff.velocity = Vector2(maxf(puff.velocity.x, _base_speed), -860.0)
+			puff.squash(Vector2.UP)
+			_burst(puff.position, "res://assets/worlds/candy/heart.png", 12, Color.WHITE, 300.0, 0.9, 0.25, 0.5, Vector2(0, 350))
+			_buzz(40, 0.6)
+			Sfx.play("shield_pop", 0.0, 0.8)
+			ui.toast("SOFT LANDING!")
 		else:
 			_die("Planted!", true)
 
@@ -832,7 +894,7 @@ func _path_point(y: float) -> Vector2:
 	for i in 240:
 		if pos.y >= y:
 			break
-		v.y = minf(v.y + Tune.v("gravity") / 120.0, Tune.v("max_fall"))
+		v.y = minf(v.y + _gravity() / 120.0, Tune.v("max_fall"))
 		pos += v / 120.0
 	return pos
 
@@ -844,7 +906,7 @@ func _will_catch() -> bool:
 	var pos: Vector2 = puff.position
 	var v: Vector2 = puff.velocity
 	for i in 240:
-		v.y = minf(v.y + Tune.v("gravity") / 120.0, Tune.v("max_fall"))
+		v.y = minf(v.y + _gravity() / 120.0, Tune.v("max_fall"))
 		pos += v / 120.0
 		var n: Vector2 = vine.contact_normal(pos, Puff.RADIUS)
 		if n != Vector2.ZERO and v.dot(n) < 0.0:
@@ -896,6 +958,13 @@ func _update_breeze(delta: float) -> void:
 		ui.set_breeze("")
 
 
+func _in_thermal(x: float) -> bool:
+	for t: float in _thermals:
+		if absf(x - t) < THERMAL_W * 0.5:
+			return true
+	return false
+
+
 func _is_icy() -> bool:
 	return float(_world["vine_life"]) > 0.0
 
@@ -945,6 +1014,11 @@ func _end_vine() -> void:
 func _spawn_until(limit_x: float) -> void:
 	while _next_chunk_x < limit_x:
 		_next_chunk_x += _spawn_chunk(_next_chunk_x)
+	while _world.get("thermals", false) and _next_thermal_x < limit_x:
+		_thermals.append(_next_thermal_x)
+		_next_thermal_x += _rng.randf_range(1000.0, 1700.0)
+	while not _thermals.is_empty() and _thermals[0] < _cam_left - THERMAL_W:
+		_thermals.pop_front()
 	_spawn_decor_until(limit_x + 300.0)
 
 
@@ -1048,6 +1122,13 @@ func _coin(pos: Vector2) -> void:
 	e.sprite = spr
 
 
+const LOCAL_CRITTERS := {
+	"desert": ["res://assets/worlds/desert/ladyBug_fly.png", "res://assets/worlds/desert/ladyBug.png"],
+	"candy": ["res://assets/worlds/candy/bee_fly.png", "res://assets/worlds/candy/bee.png"],
+	"moon": ["res://assets/worlds/moon/bat_fly.png", "res://assets/worlds/moon/bat.png"],
+}
+
+
 func _critter(pos: Vector2) -> void:
 	var e := _new_entity(Entity.Kind.CRITTER, pos, 24.0)
 	e.drift = _rng.randf_range(40.0, 120.0)
@@ -1063,6 +1144,11 @@ func _critter(pos: Vector2) -> void:
 		else:
 			frames.add_frame("default", _t2d("res://assets/worlds/seaside/fishPink.png"))
 			frames.add_frame("default", _t2d("res://assets/worlds/seaside/fishPink_swim.png"))
+		spr.scale = Vector2.ONE * 0.8
+	elif LOCAL_CRITTERS.has(_world_id) and _rng.randf() < 0.65:
+		frames.set_animation_speed("default", 9.0)
+		for path in LOCAL_CRITTERS[_world_id]:
+			frames.add_frame("default", _t2d(path))
 		spr.scale = Vector2.ONE * 0.8
 	elif _rng.randf() < 0.6:
 		frames.set_animation_speed("default", 12.0)
@@ -1291,6 +1377,25 @@ func _run_autoshot() -> void:
 	await tree.create_timer(5.0).timeout
 	await _shot("02b_snowy_play")
 	go_menu()
+	Save.add_coins(20000)
+	for id in ["desert", "candy", "moon"]:
+		ui._browse(1)
+		await tree.create_timer(0.3).timeout
+		await _shot("01j_menu_%s" % id)
+		ui._on_play()
+		start_game()
+		for i in 2:
+			await tree.create_timer(3.0).timeout
+			await _shot("02c_%s_%d" % [id, i + 1])
+		go_menu()
+	ui.open_shop()
+	ui._set_tab("skins")
+	for i in 4:
+		ui._skin_page = i
+		ui._fill_shop()
+		await tree.create_timer(0.25).timeout
+		await _shot("01k_skins_%d" % (i + 1))
+	ui.close_panels()
 	ui._browse(1)
 	await tree.create_timer(0.5).timeout
 	# The original meadow run.
@@ -1525,6 +1630,47 @@ func _run_scores_test() -> void:
 	fails += check.call("tuned run stays offline", Online._pending.is_empty())
 	Tune.reset_defaults(false)
 
+	# Lead today's board over all worlds, then let the day and the week end.
+	await tree.create_timer(1.1).timeout
+	finish.call(900, 100, 700)
+	await settle.call()
+	await _shot("s12_leads_today")
+	ui.open_scores(true)
+	await settle.call()
+	await _shot("s13_today")
+	b = await Online.board("any", "day")
+	fails += check.call("leads today over all worlds", int(b["me"]["rank"]) == 1 and int(b["me"]["score"]) == 2100)
+	var skip := HTTPRequest.new()
+	add_child(skip)
+	skip.request(Online.url + "/dev/skip?days=7", [], HTTPClient.METHOD_POST)
+	await skip.request_completed
+	ui.close_panels()
+	var coins_before := Save.total_coins
+	ui._prizes_checked = -INF
+	go_menu()
+	await settle.call()
+	await _shot("s14_weekly_prize")
+	fails += check.call("champion is told", ui._popup != null)
+	for i in 3:
+		if ui._popup == null:
+			break
+		ui._popup.find_child("Collect", true, false).pressed.emit()
+		await settle.call()
+	fails += check.call("weekly prize paid once", Save.total_coins == coins_before + 1500 and Save.owns_skin("champion") and ui._popup == null)
+	fails += check.call("prize is collected for good", (await Online.prizes()).is_empty())
+	ui._prizes = [{"id": "d:test", "kind": "day", "date": "2026-12-23", "score": 2100}]
+	ui.check_prizes()
+	await tree.create_timer(0.3).timeout
+	await _shot("s15_daily_prize")
+	ui._popup.find_child("Collect", true, false).pressed.emit()
+	await settle.call()
+	fails += check.call("daily prize skin", Save.skin == "daystar" and not Save.take_prize("d:test", "day"))
+	ui.open_scores(false)
+	ui._set_score_tab("week")
+	await settle.call()
+	await _shot("s16_last_champion")
+	ui.close_panels()
+
 	fails += check.call("leave deletes scores", (await Online.leave())["ok"] and not Online.joined())
 	b = await Online.board("meadow", "all")
 	fails += check.call("server forgot the player", b["me"] == null and int(b["total"]) == 40)
@@ -1644,6 +1790,44 @@ func _run_features_test() -> void:
 	check.call("sound switch works", was_muted and not Save.muted)
 	check.call("battery saver off again", not Save.battery_saver and not puff.low_effects)
 	check.call("back closes settings, not the game", ui.close_panels() and ui.is_pause_open())
+
+	# The newer worlds and their twists.
+	Save.worlds_owned = Catalog.WORLD_ORDER.duplicate()
+	var fall := func(world: String) -> float:
+		Save.select_world(world)
+		start_game()
+		puff.velocity = Vector2(_base_speed, 0)
+		puff.position.y = 200.0
+		for i in 20:
+			await tree.physics_frame
+		return puff.velocity.y
+	var normal: float = await fall.call("meadow")
+	var floaty: float = await fall.call("moon")
+	check.call("the moon pulls less", floaty < normal * 0.8 and floaty > 0.0)
+	await fall.call("desert")
+	_thermals.append(puff.position.x + 60.0)
+	var lifted := 0.0
+	for i in 40:
+		await tree.physics_frame
+		lifted = minf(lifted, puff.velocity.y)
+	check.call("warm air lifts Dandy", lifted < -100.0)
+	await fall.call("candy")
+	Save.second_chances = 0
+	var landings := 0
+	for i in 600:
+		await tree.physics_frame
+		if landings == 0 and not _soft_landing:
+			landings = 1
+			check.call("the cake saves Dandy", state == State.PLAY and puff.velocity.y < 0.0)
+			await _shot("f9_soft_landing")
+		if state != State.PLAY:
+			break
+	check.call("but only once", landings == 1 and state != State.PLAY)
+	while state != State.OVER:
+		await tree.create_timer(0.1).timeout
+	Save.total_coins = 9999
+	check.call("prize skins can't be bought", not Save.buy_skin("champion") and Save.total_coins == 9999)
+	Save.select_world("meadow")
 
 	# The tutorial, from a new player's first PLAY.
 	Save.tutorial_done = false

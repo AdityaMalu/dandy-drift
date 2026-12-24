@@ -12,9 +12,15 @@ export function openDb(file = ":memory:") {
     all: async () => ({ results: sql.prepare(text).all(...args) }),
     run: async () => sql.prepare(text).run(...args),
   });
+  let queue = Promise.resolve();  // like D1, one transaction at a time
   return {
     prepare,
-    async batch(statements) {
+    batch(statements) {
+      const done = queue.then(() => this.transaction(statements));
+      queue = done.catch(() => {});
+      return done;
+    },
+    async transaction(statements) {
       sql.exec("BEGIN");
       try {
         const out = [];

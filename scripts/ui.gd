@@ -64,8 +64,11 @@ var _missions_list: VBoxContainer
 var _missions_btn: Button
 var _scores: Control
 var _score_tabs := {}
-var _score_tab := "mine"          # mine | week | all
-var _score_world := "meadow"
+var _score_tab := "mine"          # mine | day | week | all
+var _score_world := "any"         # a world, or "any" for the best run over all of them
+var _skin_page := 0
+var _prizes: Array = []           # champion prizes waiting to be shown
+var _prizes_checked := -INF       # when we last asked for them
 var _score_world_btn: Button
 var _score_title: Label
 var _score_list: VBoxContainer
@@ -729,12 +732,32 @@ func _fill_shop() -> void:
 			for id in Catalog.UPGRADE_ORDER:
 				_upgrade_card(id)
 		"skins":
-			_shop_note.text = "Skins only change how Dandy looks."
-			for id in Catalog.SKIN_ORDER:
-				_skin_card(id)
+			_fill_skins()
 		"boosts":
 			_shop_note.text = "A second chance is used up automatically the first time you fall in a run."
 			_second_chance_card()
+
+
+const SKINS_PER_PAGE := 4
+
+func _fill_skins() -> void:
+	var for_sale: Array = Catalog.SKIN_ORDER.filter(func(id: String) -> bool: return not Catalog.SKINS[id].has("prize"))
+	# The champions' skins get the last page to themselves.
+	var pages := ceili(float(for_sale.size()) / SKINS_PER_PAGE) + 1
+	var show: Array = for_sale.slice(_skin_page * SKINS_PER_PAGE, (_skin_page + 1) * SKINS_PER_PAGE)
+	_shop_note.text = "Page %d of %d.   Skins only change how Dandy looks." % [_skin_page + 1, pages]
+	if _skin_page == pages - 1:
+		show = Catalog.SKIN_ORDER.filter(func(id: String) -> bool: return Catalog.SKINS[id].has("prize"))
+		_shop_note.text = "Champion skins: get the best run of the day or week in SCORES to win them!"
+	for step in [-1, 1]:
+		var b := _icon_button("button_round_depth_gloss.png", "icon_play_light.png", step < 0)
+		b.pressed.connect(func() -> void:
+			_skin_page = posmod(_skin_page + step, pages)
+			_fill_shop())
+		if step > 0:
+			for id: String in show:
+				_skin_card(id)
+		_shop_cards.add_child(_center(b))
 
 
 func _upgrade_card(id: String) -> void:
@@ -796,6 +819,13 @@ func _skin_card(id: String) -> void:
 			Save.select_skin(id)
 			skin_changed.emit(id)
 			_fill_shop())
+	elif s.has("prize"):
+		b = _coin_button("DAILY PRIZE" if s["prize"] == "day" else "WEEKLY PRIZE", -1, "button_rectangle_grey.png", Vector2(170, 66))
+		b.tooltip_text = "Win the online leaderboard to get this skin"
+		b.pressed.connect(func() -> void: toast("Lead ALL WORLDS when the %s ends!" % s["prize"]))
+		b.add_theme_font_size_override("font_size", 16)
+		v.add_child(_center(b))
+		return
 	else:
 		var cost := int(s["cost"])
 		b = _coin_button("", cost, "button_rectangle_yellow.png", Vector2(170, 66))
@@ -1009,6 +1039,8 @@ func _toggle(title: String, note: String, on: bool, changed: Callable) -> HBoxCo
 
 # ---------- high scores ----------
 
+const SCORE_WORLDS := ["any"] + Catalog.WORLD_ORDER
+
 func _build_scores() -> void:
 	_scores = _screen()
 	_dim(_scores, 0.55)
@@ -1019,9 +1051,9 @@ func _build_scores() -> void:
 	_say("")
 	col.add_child(_score_title)
 	var tabs := _row(12)
-	for t in [["mine", "MY RUNS"], ["week", "THIS WEEK"], ["all", "ALL TIME"]]:
-		var b := _button(t[1], "button_rectangle_blue.png", Vector2(216, 62))
-		b.add_theme_font_size_override("font_size", 23)
+	for t in [["mine", "MY RUNS"], ["day", "TODAY"], ["week", "THIS WEEK"], ["all", "ALL TIME"]]:
+		var b := _button(t[1], "button_rectangle_blue.png", Vector2(186, 62))
+		b.add_theme_font_size_override("font_size", 20)
 		b.pressed.connect(_set_score_tab.bind(t[0]))
 		tabs.add_child(b)
 		_score_tabs[t[0]] = b
@@ -1031,8 +1063,8 @@ func _build_scores() -> void:
 	_score_world_btn.icon = load(UI + "icon_play_light.png")
 	_score_world_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_score_world_btn.pressed.connect(func() -> void:
-		var i := Catalog.WORLD_ORDER.find(_score_world)
-		_score_world = Catalog.WORLD_ORDER[(i + 1) % Catalog.WORLD_ORDER.size()]
+		var i := SCORE_WORLDS.find(_score_world)
+		_score_world = SCORE_WORLDS[(i + 1) % SCORE_WORLDS.size()]
 		_load_scores())
 	tabs.add_child(_score_world_btn)
 	col.add_child(tabs)
@@ -1067,10 +1099,10 @@ func open_scores(from_over: bool) -> void:
 	_over.visible = false
 	_coin_badge.visible = false
 	_scores.visible = true
-	_score_world = Save.world
-	for id in ["week", "all"]:
+	_score_world = "any"
+	for id in ["day", "week", "all"]:
 		_score_tabs[id].visible = Online.available()
-	_set_score_tab("week" if Online.joined() else "mine")
+	_set_score_tab("day" if Online.joined() else "mine")
 
 
 func _hide_scores() -> void:
@@ -1096,7 +1128,7 @@ func _load_scores() -> void:
 	if _score_tab == "mine":
 		_fill_my_runs()
 		return
-	_score_world_btn.text = str(Catalog.WORLDS[_score_world]["name"]).to_upper()
+	_score_world_btn.text = "ALL WORLDS" if _score_world == "any" else str(Catalog.WORLDS[_score_world]["name"]).to_upper()
 	_note(_score_list, "Loading...")
 	if Online.joined():
 		await Online.send_all()
@@ -1209,9 +1241,20 @@ func _fill_board(b: Dictionary) -> void:
 		_board_row(_score_list, row)
 	if b["top"].is_empty():
 		_note(_score_list, "Nobody is here yet. Be the first!")
-	elif Online.joined():
-		var tip := _ink("Tap a player to report a rude name.", 14, Color(0.55, 0.6, 0.66))
-		tip.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	var tips: Array = []
+	if _score_world == "any" and Catalog.PRIZES.has(_score_tab):
+		var prize: Dictionary = Catalog.PRIZES[_score_tab]
+		tips.append(["%s best run wins %d coins and the %s skin!" % ["Today's" if _score_tab == "day" else "This week's",
+			prize["coins"], Catalog.SKINS[prize["skin"]]["name"]], 16, Color(0.72, 0.48, 0.02)])
+		var champ = b.get("champion")
+		if champ != null:
+			tips.append(["%s champion:  %s  %d" % ["Yesterday's" if _score_tab == "day" else "Last week's", champ["name"], int(champ["score"])], 15, INK])
+	elif Online.joined() and not b["top"].is_empty():
+		tips.append(["Tap a player to report a rude name.", 14, Color(0.55, 0.6, 0.66)])
+	for i in tips.size():
+		var tip := _ink(tips[i][0], tips[i][1], tips[i][2])
+		if i == 0:
+			tip.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 		_score_list.add_child(tip)
 
 	if not Online.joined():
@@ -1222,7 +1265,7 @@ func _fill_board(b: Dictionary) -> void:
 	_score_side.add_child(_ink("YOUR RANK", 20, Color(0.45, 0.5, 0.56)))
 	if b["me"] == null:
 		_score_side.add_child(_ink("-", 50))
-		_side_text("No score here yet. Finish a run in %s!" % Catalog.WORLDS[_score_world]["name"])
+		_side_text("No score here yet. Finish a run in %s!" % ("any world" if _score_world == "any" else Catalog.WORLDS[_score_world]["name"]))
 	else:
 		_score_side.add_child(_ink("#%d" % int(b["me"]["rank"]), 50, Color(0.82, 0.58, 0.05)))
 		_score_side.add_child(_ink("of %d" % int(b["total"]), 18, Color(0.45, 0.5, 0.56)))
@@ -1344,6 +1387,59 @@ func _ask(question: String, yes_text: String, on_yes: Callable) -> void:
 	v.add_child(r)
 
 
+# ---------- champion prizes ----------
+
+const PRIZE_CHECK_S := 600.0
+
+## Asks the leaderboard, now and then, whether the player was a champion.
+func check_prizes() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if Online.joined() and now - _prizes_checked >= PRIZE_CHECK_S:
+		_prizes_checked = now
+		var won: Array = await Online.prizes()
+		for p in won:
+			if not _prizes.any(func(q: Dictionary) -> bool: return q["id"] == p["id"]):
+				_prizes.append(p)
+	if _menu.visible and _popup == null and not _prizes.is_empty():
+		_show_prize(_prizes[0])
+
+
+func _show_prize(p: Dictionary) -> void:
+	var kind := str(p["kind"])
+	var prize: Dictionary = Catalog.PRIZES[kind]
+	var v := _open_popup()
+	v.add_child(_ink("DAILY CHAMPION!" if kind == "day" else "WEEKLY CHAMPION!", 40, Color(0.72, 0.48, 0.02)))
+	v.add_child(_ink("Your %d points were the best run %s" % [int(p["score"]),
+		"on %s!" % _short_date(str(p["date"])) if kind == "day" else "in the week of %s!" % _short_date(str(p["date"]))], 21))
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(0, 170)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var puff: Node2D = Puff.new()
+	puff.preview = true
+	puff.scale = Vector2.ONE * 2.1
+	puff.position = Vector2(336, 92)
+	holder.add_child(puff)
+	puff.set_skin(prize["skin"])
+	v.add_child(holder)
+	var line := _row(10)
+	line.add_child(_icon(UI + "coin_gold.png", 40))
+	var skin_text := "" if Save.owns_skin(prize["skin"]) else "   and the %s skin" % Catalog.SKINS[prize["skin"]]["name"]
+	line.add_child(_ink("+%d%s" % [prize["coins"], skin_text], 27))
+	v.add_child(line)
+	var take := _button("COLLECT", "button_rectangle_yellow.png", Vector2(300, 74))
+	take.name = "Collect"
+	take.pressed.connect(func() -> void:
+		var id := str(p["id"])
+		_prizes = _prizes.filter(func(q: Dictionary) -> bool: return q["id"] != id)
+		Save.take_prize(id, kind)
+		skin_changed.emit(Save.skin)
+		Sfx.play("new_best", -2.0)
+		_close_popup()
+		Online.take_prizes([id])
+		check_prizes())
+	v.add_child(_center(take))
+
+
 func _ask_report(pid: String, who: String) -> void:
 	_ask("Report the name\n\"%s\"\nas rude or unkind?" % who, "REPORT", func() -> void:
 		var r := await Online.report(pid)
@@ -1407,7 +1503,7 @@ func _ask_name() -> void:
 		Sfx.play("power", -3.0)
 		_say("Welcome, %s!" % Online.player_name if joining else "You are now %s" % Online.player_name)
 		if _scores.visible:
-			_set_score_tab("week" if joining else _score_tab)
+			_set_score_tab("day" if joining else _score_tab)
 	ok.pressed.connect(submit)
 	edit.text_submitted.connect(func(_text: String) -> void: submit.call())
 
@@ -1431,7 +1527,11 @@ func send_run(world: String, meters: int, coins: int, bonus: int, seconds: int, 
 	if ticket != _ticket:
 		return
 	if r["ok"] and r["board"]["me"] != null:
-		_over_rank.text = "You're #%d this week!   %s" % [int(r["board"]["me"]["rank"]), chase_text(r["board"])]
+		var today = r.get("today")
+		if today != null and int(today) == 1:
+			_over_rank.text = "You lead today!  Stay #1 to win %d coins" % Catalog.PRIZES["day"]["coins"]
+		else:
+			_over_rank.text = "You're #%d this week!   %s" % [int(r["board"]["me"]["rank"]), chase_text(r["board"])]
 	elif r["ok"]:
 		_over_rank.text = "Score sent!"
 	else:
@@ -1457,6 +1557,7 @@ func show_menu() -> void:
 	var left := _missions_left()
 	_missions_btn.text = "MISSIONS  %d" % left if left > 0 else "MISSIONS"
 	_update_coins()
+	check_prizes()
 
 
 func show_hud() -> void:

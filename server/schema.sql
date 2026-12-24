@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS players (
   created   INTEGER NOT NULL
 );
 
--- One row per player, world and board. period is 'all' or the Monday (UTC) of a week.
+-- One row per player, world and board. period is 'all', the Monday (UTC) of a week, or
+-- 'd:' and a day. World 'any' is the player's best run over all worlds.
 CREATE TABLE IF NOT EXISTS scores (
   world     TEXT NOT NULL,
   period    TEXT NOT NULL,
@@ -37,3 +38,13 @@ CREATE TABLE IF NOT EXISTS reports (
   at        INTEGER NOT NULL,
   PRIMARY KEY (pid, reporter)
 ) WITHOUT ROWID;
+
+-- The champion of each finished day and week, fixed once it is over.
+CREATE TABLE IF NOT EXISTS awards (
+  period    TEXT PRIMARY KEY,
+  player_id TEXT NOT NULL,
+  score     INTEGER NOT NULL,
+  at        INTEGER NOT NULL,            -- when it was decided
+  claimed   INTEGER NOT NULL DEFAULT 0   -- 1 = the player has collected the prize
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS awards_player ON awards (player_id);

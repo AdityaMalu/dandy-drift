@@ -2,7 +2,7 @@ extends RefCounted
 ## Everything coins can buy: worlds, upgrades, skins and boosts, plus the
 ## daily mission templates. Pure data; Save keeps what the player owns.
 
-const WORLD_ORDER := ["meadow", "seaside", "snowy"]
+const WORLD_ORDER := ["meadow", "seaside", "snowy", "desert", "candy", "moon"]
 
 ## Each world: name, price, tagline, and the gameplay twist values game.gd reads.
 const WORLDS := {
@@ -36,6 +36,39 @@ const WORLDS := {
 		"breeze": false,
 		"snow": true,
 	},
+	"desert": {
+		"name": "Sunset Dunes",
+		"cost": 2200,
+		"tagline": "Ride the warm air up into the sky!",
+		"ceiling_add": 0.0,
+		"bounce_mul": 1.0,
+		"vine_life": 0.0,
+		"breeze": false,
+		"snow": false,
+		"thermals": true,         # columns of rising warm air
+	},
+	"candy": {
+		"name": "Candy Hills",
+		"cost": 3200,
+		"tagline": "Soft cake: your first fall just bounces.",
+		"ceiling_add": 0.0,
+		"bounce_mul": 1.0,
+		"vine_life": 0.0,
+		"breeze": false,
+		"snow": false,
+		"soft_ground": true,      # the ground saves Dandy once a run
+	},
+	"moon": {
+		"name": "Moonlit Vale",
+		"cost": 4500,
+		"tagline": "Low gravity: float beneath the stars.",
+		"ceiling_add": 0.0,
+		"bounce_mul": 0.88,
+		"vine_life": 0.0,
+		"breeze": false,
+		"snow": false,
+		"gravity_mul": 0.68,
+	},
 }
 
 ## Permanent upgrades: 5 levels each.
@@ -65,8 +98,11 @@ const UPGRADES := {
 }
 const MAX_LEVEL := 5
 
-## Dandy skins: colours used by puff.gd.
-const SKIN_ORDER := ["classic", "golden", "blossom", "frost", "rainbow"]
+## Dandy skins, drawn by puff.gd. Optional extras: "fluff2" (every other tuft),
+## "hat" (crown, antennae or horns), "stars" (a starry trail), "glow" (a halo).
+## "prize" skins can't be bought: the day's and week's champions win them.
+const SKIN_ORDER := ["classic", "golden", "blossom", "mint", "bumble", "peppermint", "frost",
+	"ember", "midnight", "rainbow", "galaxy", "daystar", "champion"]
 const SKINS := {
 	"classic": {"name": "Classic", "cost": 0,
 		"fluff": Color(1, 1, 1), "trail": Color(1, 1, 1, 0.75), "core": Color(0.66, 0.45, 0.25)},
@@ -78,6 +114,28 @@ const SKINS := {
 		"fluff": Color(0.72, 0.92, 1.0), "trail": Color(0.7, 0.92, 1.0, 0.85), "core": Color(0.42, 0.55, 0.72)},
 	"rainbow": {"name": "Rainbow", "cost": 1500,
 		"fluff": Color(1, 1, 1), "trail": Color(1, 1, 1, 0.85), "core": Color(0.66, 0.45, 0.25), "rainbow": true},
+	"mint": {"name": "Mint", "cost": 400,
+		"fluff": Color(0.56, 0.95, 0.76), "trail": Color(0.55, 0.95, 0.75, 0.8), "core": Color(0.3, 0.56, 0.45)},
+	"bumble": {"name": "Bumble", "cost": 600, "hat": "antennae",
+		"fluff": Color(1.0, 0.82, 0.2), "fluff2": Color(0.24, 0.19, 0.17), "trail": Color(1.0, 0.85, 0.3, 0.8), "core": Color(0.93, 0.7, 0.16)},
+	"peppermint": {"name": "Peppermint", "cost": 700,
+		"fluff": Color(1, 1, 1), "fluff2": Color(0.94, 0.27, 0.32), "trail": Color(1.0, 0.6, 0.62, 0.8), "core": Color(0.8, 0.26, 0.3)},
+	"ember": {"name": "Ember", "cost": 1000, "hat": "horns", "glow": Color(1.0, 0.45, 0.1),
+		"fluff": Color(1.0, 0.42, 0.14), "fluff2": Color(1.0, 0.78, 0.25), "trail": Color(1.0, 0.5, 0.15, 0.9), "core": Color(0.55, 0.16, 0.12)},
+	"midnight": {"name": "Midnight", "cost": 1200, "stars": true, "glow": Color(0.45, 0.55, 1.0),
+		"fluff": Color(0.27, 0.32, 0.68), "fluff2": Color(0.42, 0.5, 0.92), "trail": Color(1.0, 0.95, 0.65, 0.95), "core": Color(0.95, 0.88, 0.6)},
+	"galaxy": {"name": "Galaxy", "cost": 2500, "stars": true, "glow": Color(0.75, 0.35, 1.0), "galaxy": true,
+		"fluff": Color(0.7, 0.4, 1.0), "trail": Color(0.8, 0.65, 1.0, 0.95), "core": Color(0.28, 0.18, 0.46)},
+	"daystar": {"name": "Daystar", "cost": 0, "prize": "day", "hat": "rays", "glow": Color(1.0, 0.8, 0.2),
+		"fluff": Color(1.0, 0.93, 0.55), "fluff2": Color(1.0, 0.72, 0.2), "trail": Color(1.0, 0.85, 0.35, 0.95), "core": Color(1.0, 0.7, 0.2), "stars": true},
+	"champion": {"name": "Champion", "cost": 0, "prize": "week", "hat": "crown", "glow": Color(0.7, 0.4, 1.0),
+		"fluff": Color(0.66, 0.4, 0.95), "fluff2": Color(1.0, 0.82, 0.3), "trail": Color(1.0, 0.85, 0.35, 0.95), "core": Color(0.72, 0.5, 0.26), "stars": true},
+}
+
+## What the leaderboard's champions win: the best run of the day and of the week, over all worlds.
+const PRIZES := {
+	"day": {"coins": 300, "skin": "daystar"},
+	"week": {"coins": 1500, "skin": "champion"},
 }
 
 ## Garden flowers. A run of at least MIN_FLOWER_M grows one: longer runs, rarer flowers.

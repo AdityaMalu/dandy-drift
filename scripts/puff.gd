@@ -71,13 +71,19 @@ func set_skin(id: String) -> void:
 	_skin = Catalog.SKINS.get(id, Catalog.SKINS["classic"])
 	if _trail != null:
 		_trail.color = _skin["trail"]
+		var stars: bool = _skin.get("stars", false)
+		_trail.texture = load("res://assets/fx/star_04.png" if stars else "res://assets/fx/circle_05.png")
+		_trail.scale_amount_min = 0.035 if stars else 0.025
+		_trail.scale_amount_max = 0.08 if stars else 0.05
 	queue_redraw()
 
 
 func _fluff_color(i: int) -> Color:
 	if _skin.get("rainbow", false):
 		return Color.from_hsv(fmod(float(i) / FILAMENTS + _t * 0.12, 1.0), 0.42, 1.0)
-	return _skin["fluff"]
+	if _skin.get("galaxy", false):
+		return Color.from_hsv(0.72 + 0.17 * sin(TAU * i / FILAMENTS + _t * 1.3), 0.62, 1.0)
+	return _skin["fluff2"] if i % 2 == 1 and _skin.has("fluff2") else _skin["fluff"]
 
 
 func _make_particles(tex: Texture2D, amount: int, life: float) -> CPUParticles2D:
@@ -148,8 +154,11 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, ring_r, 0, TAU, 40, Color(1.0, 0.85, 0.25, 0.45 * (1.0 - _magnet_ring)), 3.0, true)
 
 	# Soft glow.
-	draw_circle(Vector2.ZERO, RADIUS * 1.55, Color(1, 1, 1, 0.14))
-	draw_circle(Vector2.ZERO, RADIUS * 1.15, Color(1, 1, 1, 0.12))
+	var glow: Color = _skin.get("glow", Color.WHITE)
+	draw_circle(Vector2.ZERO, RADIUS * 1.55, Color(glow, 0.14 if glow == Color.WHITE else 0.2 + 0.05 * sin(_t * 3.0)))
+	draw_circle(Vector2.ZERO, RADIUS * 1.15, Color(glow, 0.12))
+	if _skin.get("hat", "") == "rays":
+		_draw_rays()
 
 	# Squash along the bounce normal.
 	var ang := _squash_dir.angle()
@@ -183,3 +192,40 @@ func _draw() -> void:
 			draw_circle(e + Vector2(-0.7, -0.8), 0.75, Color.WHITE)
 		draw_circle(Vector2(6.6 * sx, 3.8), 1.9, Color(1.0, 0.5, 0.55, 0.65))
 	draw_arc(Vector2(0, 3.2), 2.1, 0.25, PI - 0.25, 8, Color(0.12, 0.07, 0.05), 1.2, true)
+	_draw_hat(str(_skin.get("hat", "")))
+
+
+## Sun rays behind the fluff, slowly turning.
+func _draw_rays() -> void:
+	for i in 10:
+		var d := Vector2.from_angle(TAU * i / 10.0 + _t * 0.5)
+		var side := d.orthogonal() * 5.0
+		var tip := d * (RADIUS * 1.95 + sin(_t * 4.0 + i * 2.0) * 2.5)
+		draw_colored_polygon(PackedVector2Array([d * RADIUS * 1.35 + side, tip, d * RADIUS * 1.35 - side]), Color(1.0, 0.78, 0.2, 0.9))
+
+
+func _draw_hat(kind: String) -> void:
+	match kind:
+		"crown":
+			var gold := Color(1.0, 0.8, 0.2)
+			var rim := Color(0.55, 0.34, 0.05)
+			var pts := PackedVector2Array([Vector2(-10, -8), Vector2(-12, -22), Vector2(-5.5, -15.5), Vector2(0, -25),
+				Vector2(5.5, -15.5), Vector2(12, -22), Vector2(10, -8)])
+			draw_colored_polygon(pts, gold)
+			pts.append(pts[0])
+			draw_polyline(pts, rim, 1.6, true)
+			for p in [Vector2(-12, -22), Vector2(0, -25), Vector2(12, -22)]:
+				draw_circle(p, 2.4, rim, true, -1.0, true)
+				draw_circle(p, 1.6, Color(1.0, 0.95, 0.7), true, -1.0, true)
+			draw_circle(Vector2(0, -12), 2.2, Color(0.9, 0.2, 0.35), true, -1.0, true)
+		"antennae":
+			for sx in [-1.0, 1.0]:
+				var tip := Vector2(9.0 * sx + sin(_t * 5.0 + sx) * 1.2, -24)
+				draw_polyline(PackedVector2Array([Vector2(3.5 * sx, -9), Vector2(5.0 * sx, -17), tip]), Color(0.2, 0.15, 0.13), 2.0, true)
+				draw_circle(tip, 3.0, Color(0.2, 0.15, 0.13), true, -1.0, true)
+		"horns":
+			for sx in [-1.0, 1.0]:
+				var horn := PackedVector2Array([Vector2(3.0 * sx, -9.5), Vector2(9.5 * sx, -5.0), Vector2(12.0 * sx, -18)])
+				draw_colored_polygon(horn, Color(1.0, 0.86, 0.5))
+				horn.append(horn[0])
+				draw_polyline(horn, Color(0.45, 0.14, 0.08), 1.4, true)

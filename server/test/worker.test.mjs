@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { weekOf, cleanUp } from "../src/worker.js";
+import worker, { weekOf, dayOf, crown, cleanUp } from "../src/worker.js";
 import { checkName } from "../src/names.js";
+import { readFileSync } from "node:fs";
 import { openDb } from "../dev/d1.mjs";
 
 const T0 = Date.parse("2026-12-23T12:00:00Z"); // a Wednesday
@@ -76,7 +77,7 @@ test("impossible runs are refused", async () => {
   assert.equal((await run(1, 5000, { seconds: 10 })).error, "impossible_run");
   assert.equal((await run(1, 100, { coins: 500 })).error, "impossible_run");
   for (const bad of [-1, 1.5, "100", null, 1e12]) assert.equal((await run(1, bad)).error, "bad_run", String(bad));
-  assert.equal((await run(1, 10, { world: "moon" })).error, "bad_world");
+  assert.equal((await run(1, 10, { world: "mars" })).error, "bad_world");
   assert.equal((await run(1, 100)).status, 200);
   env.now += 60e3; // one minute later, claiming a five minute run
   assert.equal((await run(1, 100)).error, "too_fast");
@@ -127,6 +128,76 @@ test("weekly board resets, all-time stays, offline runs count for their own week
   assert.deepEqual(left.results.map((r) => r.period), ["all"]);
 });
 
+test("today's board and the all-worlds boards", async () => {
+  const { env, join, run, board } = setup();
+  await join(1, "Sunny"); await join(2, "Windy");
+  assert.equal((await run(1, 500)).today, 1);
+  assert.equal((await run(2, 700, { world: "moon" })).today, 1);
+  env.now += 400e3;
+  assert.equal((await run(1, 600, { world: "candy" })).today, 2);
+  const today = await board(1, "day", "any");
+  assert.deepEqual(today.top.map((r) => [r.name, r.score]), [["Windy", 700], ["Sunny", 600]]);
+  assert.equal(today.ends_in, 12 * 3600 - 400);
+  assert.equal(today.champion, null);
+  assert.equal((await board(1, "day", "meadow")).total, 1);
+  assert.equal((await board(1, "all", "any")).me.score, 600);
+  assert.equal((await run(1, 5, { world: "any" })).error, "bad_world");
+  env.now += 86400e3;
+  assert.equal((await board(1, "day", "any")).total, 0);
+  assert.equal((await board(1, "week", "any")).total, 2);
+});
+
+test("champions of the day and week win one prize each", async () => {
+  const { env, call, join, run, board } = setup();
+  await join(1, "Sunny"); await join(2, "Windy");
+  await run(1, 500); await run(2, 700);
+  assert.deepEqual((await call("GET", "/v1/rewards", 2)).rewards, []);
+  env.now = Date.parse("2026-12-24T00:03:00Z"); // midnight has passed, but late runs may still arrive
+  assert.deepEqual((await call("GET", "/v1/rewards", 2)).rewards, []);
+  await run(1, 800, { age: 300 });
+  env.now = Date.parse("2026-12-24T08:00:00Z");
+  assert.deepEqual((await call("GET", "/v1/rewards", 2)).rewards, []);
+  const won = (await call("GET", "/v1/rewards", 1)).rewards;
+  assert.deepEqual(won, [{ id: "d:2026-12-23", kind: "day", date: "2026-12-23", score: 800 }]);
+  assert.deepEqual((await board(2, "day", "any")).champion, { name: "Sunny", score: 800, me: false });
+  // An old offline run can't take the prize away.
+  await run(2, 5000, { age: 86400 });
+  assert.deepEqual((await call("GET", "/v1/rewards", 2)).rewards, []);
+  // Only the winner can collect it, and only once.
+  await call("POST", "/v1/rewards", 2, { ids: [won[0].id] });
+  assert.equal((await call("GET", "/v1/rewards", 1)).rewards.length, 1);
+  assert.equal((await call("POST", "/v1/rewards", 1, { ids: [won[0].id] })).claimed, true);
+  assert.deepEqual((await call("GET", "/v1/rewards", 1)).rewards, []);
+  // The week ends on Monday.
+  env.now = Date.parse("2026-12-28T01:00:00Z");
+  assert.deepEqual((await call("GET", "/v1/rewards", 2)).rewards, [{ id: "2026-12-21", kind: "week", date: "2026-12-21", score: 5000 }]);
+  assert.equal((await board(1, "week", "any")).champion.name, "Windy");
+  assert.equal((await call("GET", "/v1/rewards", 9)).error, "join_first");
+  for (const ids of [[], "x", [1], undefined]) assert.equal((await call("POST", "/v1/rewards", 1, { ids })).error, "bad_claim");
+});
+
+test("the nightly job crowns champions nobody asked about, and tidies up", async () => {
+  const { env, call, join, run } = setup();
+  await join(1, "Sunny"); await run(1, 500);
+  env.now += 2 * 86400e3;
+  await crown(env.DB, env.now, 3, 2);
+  assert.deepEqual((await call("GET", "/v1/rewards", 1)).rewards.map((r) => r.id), [dayOf(T0)]);
+  env.now += 70 * 86400e3;
+  await cleanUp(env.DB, env.now);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM awards").first()).n, 0);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM scores WHERE period <> 'all'").first()).n, 0);
+});
+
+test("upgrading an older database fills the all-worlds boards", async () => {
+  const { env, join, run, board } = setup();
+  await join(1, "Sunny"); await run(1, 500); await run(1, 900, { world: "snowy", coins: 4 });
+  await env.DB.prepare("DELETE FROM scores WHERE world = 'any'").run();
+  const sql = readFileSync(new URL("../migrations/v1.5.sql", import.meta.url), "utf8");
+  for (let i = 0; i < 2; i++) await env.DB.prepare(sql).run();
+  const all = await board(1, "all", "any");
+  assert.deepEqual([all.total, all.me.score, all.me.meters], [1, 920, 900]);
+});
+
 test("three reports hide a name until it is changed", async () => {
   const { join, run, board, call } = setup();
   for (let i = 1; i <= 5; i++) await join(i, `Player ${i}`);
@@ -149,7 +220,7 @@ test("deleting a player removes everything", async () => {
   await join(1, "Sunny"); await run(1, 500);
   assert.equal((await call("DELETE", "/v1/player", 1)).deleted, true);
   assert.equal((await board(null, "all")).total, 0);
-  for (const t of ["players", "scores", "last_runs", "reports"]) {
+  for (const t of ["players", "scores", "last_runs", "reports", "awards"]) {
     assert.equal((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first()).n, 0, t);
   }
   assert.equal((await join(2, "Sunny")).status, 200);
