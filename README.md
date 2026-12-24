@@ -21,7 +21,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 - The screen scrolls on its own. Its **left edge is a bouncy wall** that knocks Dandy back to the right at the same speed it hit.
 - There is a **height limit**: a wavy wind line appears near the top of the screen, and Dandy gets knocked back down if it flies into it. No skipping the hazards by soaring over everything.
 - Touch the ground and Dandy gets *planted* and the run ends. Flying critters and spike balls *pop* Dandy.
-- **Perfect Bounce:** hit the flower in the middle of a vine to bounce higher and score 5 points times your streak, up to ×5.
+- **Perfect Bounce:** land in the middle of a vine (nothing marks it, so judge it by eye) to bounce higher and score 5 points times your streak, up to ×5.
 - **Score** = metres travelled + 5 × coins + perfect bounce points.
 - **Your garden:** every run of 20 m or more grows a flower. There are 12 kinds, and longer runs grow rarer ones.
 - The first run includes a short **tutorial**. Replay it from *Settings → How to play*.

@@ -152,18 +152,13 @@ class GhostVine extends Node2D:
 			draw_line(a.lerp(b, (i + 0.15) / n), a.lerp(b, (i + 0.7) / n), Color(1, 1, 1, 0.55), 6.0, true)
 		var tip := a.lerp(b, k)
 		draw_line(a, tip, Color(0.45, 0.85, 0.3, 0.9), 11.0, true)
-		var c := (a + b) * 0.5
-		var size := 1.0 + sin(_t * 6.0) * 0.12
-		for i in 5:
-			draw_circle(c + Vector2.from_angle(TAU * i / 5.0 - PI / 2) * 8.5 * size, 6.5 * size, Color(1.0, 0.72, 0.85), true, -1.0, true)
-		draw_circle(c, 5.0 * size, Color(1.0, 0.82, 0.25), true, -1.0, true)
 		draw_circle(tip, 26.0, Color(1, 1, 1, 0.35), true, -1.0, true)
 		draw_circle(tip, 15.0, Color(1, 1, 1, 0.95), true, -1.0, true)
 
 
 const TUTORIAL := [
 	"Drag your finger under Dandy to draw a vine!",
-	"Hit the flower in the middle for a PERFECT bounce!",
+	"Land right in the middle of it for a PERFECT bounce!",
 	"Slope it down to the right to launch forward!",
 ]
 var _tut_step := 0                # 1-3 while teaching, 0 = off
