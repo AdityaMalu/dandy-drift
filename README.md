@@ -5,6 +5,8 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 
 ![Gameplay](docs/screenshot-play.png)
 
+**Contents:** [Play it](#play-it) · [How to play](#how-to-play) · [Building](#building) · [Leaderboard](#high-scores-and-online-leaderboard) · [Tech stack](#tech-stack) · [Design](#how-its-designed) · [Development](#how-its-developed) · [Testing](#testing)
+
 ## Play it
 - **Windows:** download `DandyDrift.exe` from the [Releases](../../releases) page and double-click it. It's a single file and needs no install.
   Windows SmartScreen may warn because the file isn't code-signed. Click *More info → Run anyway*.
@@ -85,26 +87,156 @@ Store listing text, graphics and a step-by-step Play Console guide are in [`docs
 Setup (repository owner): add the secrets `SMTP_USERNAME`, `SMTP_PASSWORD` (a Gmail *App Password*) and `TESTER_EMAILS` (comma-separated) under *Settings → Secrets and variables → Actions*. Testers are sent as BCC and their addresses are never stored in the repo.
 Re-send manually from *Actions → Email testers about a new release → Run workflow*.
 
-## Project layout
-- `scripts/game.gd`: game flow, physics, camera, spawning, scoring
-- `scripts/puff.gd`: the hero, drawn procedurally
-- `scripts/vine.gd`: player-drawn vines
-- `scripts/entity.gd`: coins, critters, spikes and power-ups
-- `scripts/backdrop.gd`: sky, sun, clouds and parallax hills
-- `scripts/flower.gd`: garden flowers, drawn in code
-- `scripts/decor.gd`: scenery per world (cottages, beach umbrellas, igloos, cacti, sweets, mushrooms)
-- `scripts/ui.gd`: menus, shop, missions and HUD
-- `scripts/catalog.gd`: worlds, upgrades, skins, boosts and mission templates (prices live here)
-- `scripts/tune.gd`, `scripts/tune_panel.gd`: feel values and the F1 panel
-- `scripts/save.gd`, `scripts/sfx.gd`: autoloads for saving and audio
-- `tools/make_icon.gd`: renders the app icon
-- `assets/`: CC0 art and audio (see [CREDITS.md](CREDITS.md))
-
 ## High scores and online leaderboard
 **SCORES** shows your 10 best runs, saved on the device, and a flag marks your best distance in each world.
 Players can also pick a name and join an online leaderboard: a daily, a weekly and an all-time top 10 for each world and for all worlds together, plus their own rank and the players just above and below.
 **Champions:** whoever has the best run over all worlds when the day ends (midnight UTC) wins 300 coins and the Daystar skin. The best run of the week (it ends on Monday, 00:00 UTC) wins 1500 coins and the Champion skin. The game hands over the prize the next time the winner opens the menu online. Prizes are in-game coins and skins only.
 The server is a small Cloudflare Worker in [`server/`](server/README.md). Its address is `SERVER_URL` in `scripts/online.gd`; leave that empty to build a fully offline game.
+
+## Tech stack
+| Part | Technology | Used for |
+|---|---|---|
+| **Game engine** | [Godot 4.8](https://godotengine.org), GL Compatibility renderer (OpenGL / OpenGL ES 3) | One 2D project for Windows, Android and iOS |
+| **Game code** | GDScript | Everything in `scripts/`, with no add-ons or plugins |
+| **Physics** | Own code, no physics engine | Exact, predictable bounces |
+| **Art and audio** | Kenney packs and OpenGameArt music, all CC0 | Scenery, buttons, effects, sound. Dandy, the vines and the flowers are drawn in code. |
+| **Saved data** | Godot `ConfigFile` in `user://` | Coins, shop, missions, garden, settings, best runs |
+| **Online server** | [Cloudflare Workers](https://workers.cloudflare.com), JavaScript, no packages | Leaderboard and champions |
+| **Database** | Cloudflare D1 (SQLite) | Players, scores, prizes, name reports |
+| **Server tests** | Node.js test runner, local stand-in for D1 | `npm test` in `server/` |
+| **Android build** | Godot export and Gradle, slim engine compiled with SCons and the Android NDK | APK for phones, AAB for Google Play |
+| **iOS build** | Xcode on GitHub's Macs | Unsigned `.ipa` |
+| **Automation** | GitHub Actions, Bash, Python | Phone builds, simulator and emulator tests, tester emails |
+
+## How it's designed
+### The big picture
+The game runs completely on the player's device. The server is only needed for the optional leaderboard, so without a connection the game still works, and the best run in each world is kept and sent later.
+
+```mermaid
+flowchart LR
+  subgraph device["Player's device"]
+    game["Game<br/>Godot + GDScript"]
+    save[("Save files<br/>user://")]
+    game <--> save
+  end
+  subgraph cloud["Cloudflare"]
+    worker["Leaderboard server<br/>Worker"]
+    db[("Database<br/>D1 / SQLite")]
+    timer["Daily timer<br/>00:10 UTC"]
+    worker <--> db
+    timer --> worker
+  end
+  game -- "HTTPS + JSON, only after joining<br/>or opening an online board" --> worker
+```
+
+### Inside the game
+There is one scene, `scenes/main.tscn`. `game.gd` builds everything else in code. Four autoloads (single objects that every script can reach) hold what is shared.
+
+```mermaid
+flowchart TD
+  main["game.gd<br/>rules, physics, camera, spawning"]
+  main --> puff["puff.gd<br/>Dandy"]
+  main --> vine["vine.gd<br/>drawn vines"]
+  main --> entity["entity.gd<br/>coins, critters, power-ups"]
+  main --> look["backdrop.gd, decor.gd, flower.gd<br/>scenery and garden"]
+  main <--> ui["ui.gd<br/>menus, shop, scores, HUD"]
+  main --> auto
+  ui --> auto
+  subgraph auto["Autoloads"]
+    s["Save"] ~~~ o["Online"] ~~~ x["Sfx"] ~~~ t["Tune"]
+  end
+  catalog["catalog.gd<br/>worlds, skins, prices, prizes"] --> main
+  catalog --> ui
+  catalog --> s
+```
+
+- **States:** `MENU → PLAY → DYING → OVER`, then a retry or back to the menu.
+- **Game loop:** 60 physics updates a second. Each one moves Dandy in 4 smaller steps so fast falls don't pass through a vine, then updates the camera, spawns what is ahead and removes what is behind.
+- **Bounce:** Dandy's speed is mirrored around the vine's normal (the direction the vine faces), with a minimum bounce strength. Hitting the middle adds 12%.
+- **Endless level:** short patterns of coins, critters, spikes and power-ups are picked at random and placed just ahead of the screen.
+- **Worlds and skins are data:** `catalog.gd` lists each world's rules (gravity, wind, icy vines, warm air, soft ground) and each skin's colours and extras. `game.gd` and `puff.gd` read them.
+- **Feel values** (gravity, bounce, speeds) are in `tune.gd` and can be changed live with the F1 panel.
+
+| File | What it does |
+|---|---|
+| `scripts/game.gd` | Game flow, physics, camera, spawning, scoring, tutorial and the built-in tests |
+| `scripts/puff.gd`, `vine.gd`, `flower.gd` | Dandy, the vines and the garden flowers, all drawn in code |
+| `scripts/entity.gd` | Coins, critters, spikes and power-ups |
+| `scripts/backdrop.gd`, `decor.gd` | Sky, hills and scenery per world |
+| `scripts/ui.gd` | Menus, shop, missions, scores, prizes and HUD |
+| `scripts/catalog.gd` | Worlds, upgrades, skins, prizes and mission templates |
+| `scripts/save.gd`, `online.gd`, `sfx.gd`, `tune.gd` | Autoloads: saving, leaderboard client, sound, feel values |
+| `scripts/tune_panel.gd` | The F1 panel |
+| `server/` | Leaderboard server, database schema and tests |
+| `tools/make_icon.gd` | Renders the app icon |
+| `assets/` | CC0 art and audio (see [CREDITS.md](CREDITS.md)) |
+
+### Leaderboard and champions
+```mermaid
+sequenceDiagram
+  participant G as Game
+  participant S as Server
+  participant D as Database
+  G->>S: Join with a name
+  S->>D: Save player (hash of the secret only)
+  G->>S: Send a finished run
+  S->>S: Is this run possible?
+  S->>D: Keep it where it beats the player's best
+  S-->>G: Rank and nearby players
+  Note over S,D: The day or week ends
+  S->>D: Record the champion once
+  G->>S: Any prizes for me?
+  S-->>G: Daily or weekly prize
+  G->>G: Add coins and skin, once
+  G->>S: Collected
+```
+
+| Request | Purpose |
+|---|---|
+| `GET /v1/board` | Top 10 for a world and period, plus your rank and neighbours |
+| `POST /v1/player`, `DELETE /v1/player` | Join or rename; leave and delete everything |
+| `POST /v1/score` | Send a run |
+| `POST /v1/report` | Report a rude name |
+| `GET /v1/rewards`, `POST /v1/rewards` | See champion prizes; mark them collected |
+
+| Table | Holds |
+|---|---|
+| `players` | Name, public ID and the hash of the player's secret |
+| `scores` | Best run per player, world and period (day, week, all time) |
+| `awards` | The champion of each finished day and week, and whether the prize was collected |
+| `last_runs` | When each player last sent a run, to refuse runs sent too quickly |
+| `reports` | Who reported which name |
+
+- **No accounts:** the game creates a random secret when a player joins. The server stores only its SHA-256 hash, and never an email or password.
+- **Fair scores:** the server works out the score itself. It refuses runs that are faster, richer or sent sooner than the game allows, and limits each address to 30 writes a minute.
+- **Names:** checked against a word list, and hidden after reports from 3 different players.
+
+### Main design choices
+| Choice | Why |
+|---|---|
+| Own bounce code instead of a physics engine | Bounces feel the same everywhere, and the Android engine can leave physics out |
+| Compatibility renderer | Runs on older phones |
+| Slim Android engine | Cuts the download from 56 MB to 26 MB |
+| Offline first | The game never waits for the internet |
+| Phone builds on GitHub | iPhone builds need no Mac of your own |
+
+## How it's developed
+1. **Prototype on PC:** the draw-and-bounce feel came first, tuned with the F1 panel.
+2. **Grow in versions:** Android (1.1), shop, worlds and missions (1.2), leaderboard (1.3), iPhone (1.3.1), then perfect bounces, garden, champions, and more worlds and skins (1.5).
+3. **Test by playing:** the game has built-in tests that play it, check the rules and save screenshots. The same tests run on Windows, in an Android emulator and in an iPhone simulator.
+4. **Release:** follow the checklist in [docs/RELEASING.md](docs/RELEASING.md). GitHub does the rest:
+
+```mermaid
+flowchart LR
+  code["Code and local tests"] --> rel["Publish GitHub release<br/>with the signed APK"]
+  rel --> ios["Build iPhone app"]
+  ios --> sim["Play it in an<br/>iPhone simulator"]
+  sim -- passed --> ipa["Add .ipa to release"]
+  ipa --> mail["Email testers"]
+  sim -- failed --> mail2["Email testers<br/>Android link only"]
+```
+
+The code is written with the help of [Claude Code](https://claude.com/claude-code), an AI coding assistant.
 
 ## Testing
 - `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all six worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
