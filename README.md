@@ -8,6 +8,7 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 **Contents:** [Play it](#play-it) · [How to play](#how-to-play) · [Building](#building) · [Leaderboard](#high-scores-and-online-leaderboard) · [Tech stack](#tech-stack) · [Design](#how-its-designed) · [Development](#how-its-developed) · [Testing](#testing)
 
 ## Play it
+- **In your browser:** [play now](https://adityamalu.github.io/dandy-drift/), with nothing to install. It works on computers, Android phones and iPhones. Progress is saved in that browser only. For a full screen on iPhone, tap *Share → Add to Home Screen* in Safari and open the game from there.
 - **Windows:** download `DandyDrift.exe` from the [Releases](../../releases) page and double-click it. It's a single file and needs no install.
   Windows SmartScreen may warn because the file isn't code-signed. Click *More info → Run anyway*.
 - **Android:** download `DandyDrift.apk` from [Releases](../../releases) on your phone and open it.
@@ -78,6 +79,16 @@ On Android, the back button pauses a run, and the game auto-pauses when you swit
 No Mac needed: [`.github/workflows/ios.yml`](.github/workflows/ios.yml) builds the app on GitHub's Macs whenever a release is published, plays through it in an iPhone simulator, and adds `DandyDrift-iOS.ipa` to the release. Start it by hand from *Actions → iOS build → Run workflow*.
 On your own Mac: export the **iOS** preset (it creates an Xcode project), open it in Xcode, choose your team and run it on your device.
 
+### Web
+The **Web** preset builds the browser version, with the page in [`web/shell.html`](web/shell.html). It uses Godot's single-threaded web template, so any web host can serve it. [`.github/workflows/web.yml`](.github/workflows/web.yml) builds it for every release, plays through it in Chrome and publishes it on GitHub Pages.
+To try your own build:
+```bash
+mkdir -p build/web
+godot --headless --path . --export-release Web build/web/index.html
+cp web/manifest.json icon_512.png build/web/
+python -m http.server 8090 --directory build/web
+```
+
 ### Google Play (AAB)
 The **Android Play Store** preset builds a signed Android App Bundle with Gradle (it needs the Android build template in `android/build`, which Godot installs from *Project → Install Android Build Template*).
 Store listing text, graphics and a step-by-step Play Console guide are in [`docs/play-store/`](docs/play-store/PUBLISHING_GUIDE.md).
@@ -96,7 +107,7 @@ The server is a small Cloudflare Worker in [`server/`](server/README.md). Its ad
 ## Tech stack
 | Part | Technology | Used for |
 |---|---|---|
-| **Game engine** | [Godot 4.8](https://godotengine.org), GL Compatibility renderer (OpenGL / OpenGL ES 3) | One 2D project for Windows, Android and iOS |
+| **Game engine** | [Godot 4.8](https://godotengine.org), GL Compatibility renderer (OpenGL / OpenGL ES 3) | One 2D project for Windows, Android, iOS and browsers |
 | **Game code** | GDScript | Everything in `scripts/`, with no add-ons or plugins |
 | **Physics** | Own code, no physics engine | Exact, predictable bounces |
 | **Art and audio** | Kenney packs and OpenGameArt music, all CC0 | Scenery, buttons, effects, sound. Dandy, the vines and the flowers are drawn in code. |
@@ -106,6 +117,7 @@ The server is a small Cloudflare Worker in [`server/`](server/README.md). Its ad
 | **Server tests** | Node.js test runner, local stand-in for D1 | `npm test` in `server/` |
 | **Android build** | Godot export and Gradle, slim engine compiled with SCons and the Android NDK | APK for phones, AAB for Google Play |
 | **iOS build** | Xcode on GitHub's Macs | Unsigned `.ipa` |
+| **Web build** | WebAssembly and WebGL 2, GitHub Pages | The browser version |
 | **Automation** | GitHub Actions, Bash, Python | Phone builds, simulator and emulator tests, tester emails |
 
 ## How it's designed
@@ -165,6 +177,7 @@ flowchart TD
 | `scripts/catalog.gd` | Worlds, upgrades, skins, prizes and mission templates |
 | `scripts/save.gd`, `online.gd`, `sfx.gd`, `tune.gd` | Autoloads: saving, leaderboard client, sound, feel values |
 | `scripts/tune_panel.gd` | The F1 panel |
+| `web/` | Page and test for the browser version |
 | `server/` | Leaderboard server, database schema and tests |
 | `tools/make_icon.gd` | Renders the app icon |
 | `assets/` | CC0 art and audio (see [CREDITS.md](CREDITS.md)) |
@@ -232,6 +245,9 @@ flowchart LR
   sim -- passed --> ipa["Add .ipa to release"]
   ipa --> mail["Email testers"]
   sim -- failed --> mail2["Email testers<br/>Android link only"]
+  rel --> web["Build browser version"]
+  web --> chrome["Play it in Chrome"]
+  chrome -- passed --> pages["Put it online"]
 ```
 
 The code is written with the help of [Claude Code](https://claude.com/claude-code), an AI coding assistant.
@@ -240,6 +256,7 @@ The code is written with the help of [Claude Code](https://claude.com/claude-cod
 - `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all six worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
 - `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings, the newer worlds and the tutorial. Add `--https-check` to also read the live leaderboard over a secure connection.
 - `node server/dev/dev.mjs --seed`, then `godot --path . -- --scores-test=<folder> --server=http://127.0.0.1:8787`, plays through the high score screens against a local server.
+- `node web/test.mjs <web build folder> scores-test` plays the same tests in Chrome or Edge. `features-test` and `physics-test` work too.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.
 
 ## Privacy

@@ -293,6 +293,8 @@ func _ready() -> void:
 		start_game())
 	ui.tutorial_skipped.connect(_end_tutorial)
 	ui.skin_changed.connect(func(id: String) -> void: puff.set_skin(id))
+	if OS.has_feature("web") and Save.on_phone():
+		get_viewport().size_changed.connect(_pause_if_upright)
 
 	_tune_panel = TunePanel.new()
 	add_child(_tune_panel)
@@ -601,12 +603,19 @@ func _notification(what: int) -> void:
 				ui.set_paused(not ui.is_pause_open())
 			elif state == State.OVER:
 				go_menu()
-			elif state == State.MENU:
+			elif state == State.MENU and not OS.has_feature("web"):
 				get_tree().quit()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			# Switching apps or losing focus pauses an active run.
 			if state == State.PLAY and not ui.is_pause_open() and not _auto and not _test_mode:
 				ui.set_paused(true)
+
+
+## In a browser, a phone held upright shows "Turn your phone sideways" over the game.
+func _pause_if_upright() -> void:
+	var size := DisplayServer.window_get_size()
+	if size.y > size.x and state == State.PLAY and not ui.is_pause_open():
+		ui.set_paused(true)
 
 
 # ---------------- per-frame ----------------
@@ -826,7 +835,7 @@ func _perfect_bounce(n: Vector2) -> void:
 # ---------------- comfort: vibration and battery ----------------
 
 func _buzz(ms: int, strength: float) -> void:
-	if Save.vibration and OS.has_feature("mobile"):
+	if Save.vibration and Save.on_phone():
 		Input.vibrate_handheld(ms, strength)
 
 
@@ -834,7 +843,7 @@ func _buzz(ms: int, strength: float) -> void:
 ## its physics runs at 60. Computers are left alone unless battery saver is on.
 func _apply_settings() -> void:
 	puff.low_effects = Save.battery_saver
-	if not (OS.has_feature("mobile") or Save.battery_saver):
+	if not (Save.on_phone() or Save.battery_saver):
 		Engine.max_fps = 0
 	elif state == State.PLAY and not get_tree().paused or state == State.DYING:
 		Engine.max_fps = 60

@@ -1,0 +1,110 @@
+name: Web version
+
+# Builds the browser version, plays through it in Chrome and, for a published release,
+# puts it online at https://adityamalu.github.io/dandy-drift/ (GitHub Pages).
+#
+# By hand: Actions -> Web version -> Run workflow builds and tests without publishing,
+# or gives a release's tag to publish that version.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, e.g. v1.6.0 (empty = only build and test)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.event.release.tag_name || inputs.tag || github.sha }}
+
+env:
+  GODOT: "4.8"
+  GODOT_URL: https://github.com/godotengine/godot/releases/download/4.8-stable
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
+          persist-credentials: false
+
+      - name: Restore Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-linux-web
+
+      - name: Download Godot and its web template
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot/templates && cd "$RUNNER_TEMP"
+          APP=Godot_v$GODOT-stable_linux.x86_64.zip
+          TPZ=Godot_v$GODOT-stable_export_templates.tpz
+          curl -fsSL --retry 3 --parallel -O "$GODOT_URL/$APP" -O "$GODOT_URL/$TPZ" -O "$GODOT_URL/SHA512-SUMS.txt"
+          grep -E " \*?($APP|$TPZ)$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$APP" -d ~/godot
+          unzip -q -j "$TPZ" templates/web_nothreads_release.zip templates/version.txt -d ~/godot/templates
+          rm "$TPZ"
+
+      - name: Export the web version
+        run: |
+          T=~/.local/share/godot/export_templates/$GODOT.stable
+          mkdir -p "$T" site && cp ~/godot/templates/* "$T/"
+          sed -i 's|^custom_template/release=".*web_nothreads_release.zip"|custom_template/release=""|' export_presets.cfg
+          GD=~/godot/Godot_v$GODOT-stable_linux.x86_64
+          "$GD" --headless --path . --import > /dev/null 2>&1 || true
+          "$GD" --headless --path . --export-release Web "$PWD/site/index.html"
+          cp web/manifest.json icon_512.png site/
+          cp docs/screenshot-play.png site/preview.png
+          test -s site/index.wasm && test -s site/index.pck && ls -la site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [scores-test, features-test, physics-test]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+      - name: Play through it in Chrome
+        run: |
+          mkdir site && tar -xf artifact.tar -C site
+          node web/test.mjs site ${{ matrix.test }}
+
+  # Only runs for a release, once every test has passed.
+  publish:
+    needs: test
+    if: github.event_name == 'release' || inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

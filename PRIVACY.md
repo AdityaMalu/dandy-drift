@@ -23,6 +23,9 @@ The server runs on Cloudflare. Like any website, Cloudflare handles your IP addr
 
 **Deleting it:** tap **SCORES → LEAVE** in the game. This deletes your name, scores, wins, player ID and reports from the server straight away. If you uninstalled the game without leaving, open an issue at the address below with your leaderboard name and score, and we will remove them.
 
+## The browser version
+The browser version is a web page hosted by GitHub Pages. Like any web host, GitHub handles your IP address to send you the page. The page sets no cookies and loads nothing from other companies. It saves your progress in your browser's own storage; clearing the site's data deletes it.
+
 ## What stays on your device
 The app saves your progress (scores, coins, unlocked items, garden, missions and settings) in its private storage. Uninstalling the app deletes it.
 

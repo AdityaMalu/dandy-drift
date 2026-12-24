@@ -1,0 +1,14 @@
+{
+  "name": "Dandy Drift",
+  "short_name": "Dandy Drift",
+  "description": "Draw springy vines to bounce a dandelion puff across six worlds.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#5eb8ed",
+  "theme_color": "#5eb8ed",
+  "icons": [
+    { "src": "icon_512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

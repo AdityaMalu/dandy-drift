@@ -238,3 +238,14 @@ test("bad requests and the rate limit", async () => {
   assert.equal((await call("POST", "/v1/player", 1, { name: "Sunny" })).error, "slow_down");
   assert.equal((await call("GET", "/v1/board?world=meadow", 1)).status, 200);
 });
+
+test("the web version of the game may call the server from its own site", async () => {
+  const ask = await worker.fetch(new Request("http://x/v1/score", { method: "OPTIONS", headers: {
+    origin: "https://example.com", "access-control-request-method": "POST", "access-control-request-headers": "authorization,content-type" } }), {});
+  assert.equal(ask.status, 204);
+  assert.match(ask.headers.get("access-control-allow-headers"), /authorization/);
+  assert.match(ask.headers.get("access-control-allow-methods"), /DELETE/);
+  const lost = await worker.fetch(new Request("http://x/nothing"), {});
+  assert.equal(lost.status, 404);
+  assert.equal(lost.headers.get("access-control-allow-origin"), "*");
+});

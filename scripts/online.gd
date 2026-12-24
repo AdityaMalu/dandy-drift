@@ -176,7 +176,8 @@ func _request(method: int, path: String, data = null) -> Dictionary:
 		return {"ok": false, "error": "offline"}
 	var http := HTTPRequest.new()
 	http.timeout = 8.0
-	http.use_threads = true  # so a low frame rate can't slow the request down
+	# So a low frame rate can't slow the request down. The browser does this by itself.
+	http.use_threads = not OS.has_feature("web")
 	http.body_size_limit = 65536
 	add_child(http)
 	var headers := PackedStringArray(["Content-Type: application/json"])

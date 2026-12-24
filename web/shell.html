@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+	<title>$GODOT_PROJECT_NAME</title>
+	<meta name="description" content="Draw springy vines to bounce a dandelion puff across six worlds. Free, no ads, open source.">
+	<meta property="og:title" content="Dandy Drift">
+	<meta property="og:description" content="Draw springy vines to bounce a dandelion puff across six worlds. Free, no ads.">
+	<meta property="og:image" content="https://adityamalu.github.io/dandy-drift/preview.png">
+	<meta name="theme-color" content="#5eb8ed">
+	<!-- "Add to Home Screen" opens the game full screen, which iPhones don't offer otherwise. -->
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-title" content="Dandy Drift">
+	<link rel="manifest" href="manifest.json">
+	$GODOT_HEAD_INCLUDE
+	<style>
+		html, body { margin: 0; height: 100%; overflow: hidden; background: #5eb8ed; touch-action: none; overscroll-behavior: none;
+			font-family: system-ui, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+		#canvas { display: block; outline: none; touch-action: none; }
+		.cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+			gap: 20px; padding: 24px; text-align: center; background: linear-gradient(#4aa7e6, #a5daf5); }
+		.cover[hidden] { display: none; }
+		.cover img { width: min(28vmin, 160px); height: auto; border-radius: 22%; }
+		h1 { margin: 0; font-size: clamp(26px, 6vmin, 44px); text-shadow: 0 2px 0 #2d6b2f; }
+		p { margin: 0; max-width: 34em; font-size: 18px; line-height: 1.45; color: #143a55; }
+		progress { appearance: none; width: min(60vw, 340px); height: 14px; border: 0; border-radius: 7px; overflow: hidden; background: #ffffff80; }
+		progress::-webkit-progress-bar { background: #ffffff80; }
+		progress::-webkit-progress-value { background: #2fae52; }
+		progress::-moz-progress-bar { background: #2fae52; }
+		#rotate { display: none; z-index: 2; }
+		#rotate svg { width: 96px; animation: turn 2.4s ease-in-out infinite; }
+		@keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+		@media (prefers-reduced-motion: reduce) { #rotate svg { animation: none; } }
+		@media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+	</style>
+</head>
+<body>
+	<canvas id="canvas" tabindex="0">Your browser can't show this game.</canvas>
+	<div id="loading" class="cover">
+		<img src="index.icon.png" alt="">
+		<h1>Dandy Drift</h1>
+		<progress id="bar" max="1" value="0" aria-label="Loading"></progress>
+		<p id="message" role="status">Loading…</p>
+	</div>
+	<div id="rotate" class="cover">
+		<svg viewBox="0 0 96 96" aria-hidden="true"><rect x="28" y="10" width="40" height="76" rx="8" fill="#fff" stroke="#143a55" stroke-width="5"/><circle cx="48" cy="76" r="3.5" fill="#143a55"/></svg>
+		<p>Turn your phone sideways to play</p>
+	</div>
+	<noscript><p>Dandy Drift needs JavaScript.</p></noscript>
+	<script src="$GODOT_URL"></script>
+	<script>
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const engine = new Engine(GODOT_CONFIG);
+		const $ = (id) => document.getElementById(id);
+
+		const fail = (text) => {
+			$('loading').hidden = false;
+			$('bar').hidden = true;
+			$('message').textContent = text;
+		};
+
+		// The first tap on a phone: full screen where the browser has it (not on iPhones),
+		// and a request to keep the saved progress. Neither matters if it is refused.
+		addEventListener('pointerup', () => {
+			if (matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled) {
+				document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+					.then(() => screen.orientation.lock('landscape')).catch(() => {});
+			}
+			// Firefox would show a question for this, so leave it out there.
+			if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) {
+				navigator.storage.persist().catch(() => {});
+			}
+		}, { once: true });
+
+		const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+		if (missing.length) {
+			fail('This browser is missing something the game needs: ' + missing.join(', ') + '. Try the newest Chrome, Edge, Firefox or Safari.');
+		} else {
+			engine.startGame({
+				onProgress: (now, total) => { if (total > 0) $('bar').value = now / total; },
+			}).then(() => { $('loading').hidden = true; }, (e) => {
+				console.error(e);
+				fail('The game could not start. Check your connection and reload the page.');
+			});
+		}
+	</script>
+</body>
+</html>

@@ -45,6 +45,11 @@ var missions_date: String = ""
 var _path := PATH
 
 
+## A phone or tablet, in the app or in a browser.
+func on_phone() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+
 ## Automated runs: screenshots, physics, store art and leaderboard tests.
 func is_test_run() -> bool:
 	for a in OS.get_cmdline_user_args():

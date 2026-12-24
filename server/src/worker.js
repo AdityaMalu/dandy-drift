@@ -37,7 +37,7 @@ class HttpError extends Error {
 
 const reply = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
-  headers: { "content-type": "application/json", "cache-control": "no-store" },
+  headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" },
 });
 
 /** The Monday (UTC) that starts the week containing `ms`, as YYYY-MM-DD. */
@@ -307,8 +307,18 @@ export async function cleanUp(db, now) {
   ]);
 }
 
+// Browsers ask first whether another site (the web version of the game) may call this
+// server. Any site may: players prove who they are with their secret, never with cookies.
+const PREFLIGHT = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, DELETE",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-max-age": "86400",
+};
+
 export default {
   async fetch(request, env) {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: PREFLIGHT });
     try {
       return reply(await route(request, env, env.NOW ? env.NOW() : Date.now()));
     } catch (e) {
