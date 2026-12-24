@@ -1704,6 +1704,7 @@ func _run_features_test() -> void:
 		print(results[-1])
 		if not good:
 			fails.append(what)
+	# Limits count physics frames, not seconds: a phone simulator may draw one frame a second.
 	# Drops Dandy on a flat vine, this far from its middle.
 	var drop := func(off: float) -> void:
 		puff.position = Vector2(_cam_left + 480.0, 330.0)
@@ -1711,8 +1712,8 @@ func _run_features_test() -> void:
 		var c: Vector2 = puff.position + Vector2(-off, 60)
 		_test_vine(c - Vector2(120, 0), c + Vector2(120, 0))
 		var before := _bounces
-		var limit := Time.get_ticks_msec() + 5000
-		while _bounces == before and Time.get_ticks_msec() < limit:
+		var limit := Engine.get_physics_frames() + 300
+		while _bounces == before and Engine.get_physics_frames() < limit:
 			await tree.physics_frame
 
 	# Perfect bounces.
@@ -1828,8 +1829,8 @@ func _run_features_test() -> void:
 	Save.tutorial_done = false
 	start_game()
 	for step in 3:
-		var limit := Time.get_ticks_msec() + 9000
-		while not _tut_frozen and Time.get_ticks_msec() < limit:
+		var limit := Engine.get_physics_frames() + 540
+		while not _tut_frozen and Engine.get_physics_frames() < limit:
 			await tree.physics_frame
 		check.call("tutorial step %d waits" % (step + 1), _tut_frozen and _tut_step == step + 1)
 		await tree.create_timer(0.9).timeout
@@ -1845,8 +1846,8 @@ func _run_features_test() -> void:
 		_drag_vine(_ghost.b)
 		_end_vine()
 		var before := _bounces
-		limit = Time.get_ticks_msec() + 5000
-		while _bounces == before and Time.get_ticks_msec() < limit:
+		limit = Engine.get_physics_frames() + 300
+		while _bounces == before and Engine.get_physics_frames() < limit:
 			await tree.physics_frame
 	check.call("tutorial finishes and is remembered", _tut_step == 0 and Save.tutorial_done and state == State.PLAY)
 	check.call("following it gives perfect bounces (%d)" % _perfects, _perfects >= 3)
