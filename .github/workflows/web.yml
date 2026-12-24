@@ -9,6 +9,8 @@ name: Web version
 on:
   release:
     types: [published]
+  push:
+    branches: [web]  # builds and tests only, never publishes
   workflow_dispatch:
     inputs:
       tag:
