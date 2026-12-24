@@ -50,6 +50,11 @@ func on_phone() -> bool:
 	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
 
+## Browsers on iPhones have no vibration.
+func can_vibrate() -> bool:
+	return on_phone() and not OS.has_feature("web_ios")
+
+
 ## Automated runs: screenshots, physics, store art and leaderboard tests.
 func is_test_run() -> bool:
 	for a in OS.get_cmdline_user_args():

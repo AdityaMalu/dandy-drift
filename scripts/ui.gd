@@ -986,7 +986,7 @@ func open_settings() -> void:
 	var v := _open_popup()
 	v.add_child(_ink("SETTINGS", 32, Color(0.18, 0.4, 0.2)))
 	v.add_child(_toggle("Sound", "", not Save.muted, func(on: bool) -> void: Sfx.set_muted(not on)))
-	if OS.has_feature("mobile") or Save.is_test_run():
+	if Save.can_vibrate() or Save.is_test_run():
 		v.add_child(_toggle("Vibration", "A light buzz on every bounce.", Save.vibration, func(on: bool) -> void:
 			Save.vibration = on
 			if on:

@@ -835,7 +835,7 @@ func _perfect_bounce(n: Vector2) -> void:
 # ---------------- comfort: vibration and battery ----------------
 
 func _buzz(ms: int, strength: float) -> void:
-	if Save.vibration and Save.on_phone():
+	if Save.vibration and Save.can_vibrate():
 		Input.vibrate_handheld(ms, strength)
 
 
