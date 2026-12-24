@@ -58,7 +58,8 @@ func length() -> float:
 	return a.distance_to(b)
 
 
-## Is this point close enough to the flower in the middle for a perfect bounce?
+## Is this point close enough to the middle for a perfect bounce? Nothing marks the
+## middle on purpose: finding it is the player's skill.
 func is_middle(p: Vector2) -> bool:
 	return closest_point(p).distance_to((a + b) * 0.5) <= clampf(length() * 0.1, 16.0, 28.0)
 
@@ -151,8 +152,6 @@ func _draw() -> void:
 	draw_circle(pts[0], HALF_W - 0.5, mid)
 	draw_circle(pts[pts.size() - 1], HALF_W - 0.5, mid)
 
-	if length() >= MIN_LEN * 2.0:
-		_draw_target()
 	if icy:
 		_draw_cracks(pts, perp)
 		return
@@ -178,16 +177,6 @@ func _draw_leaf(base: Vector2, dir: Vector2, size: float, edge: Color, fill: Col
 	draw_colored_polygon(poly, fill.lightened(0.15))
 	draw_polyline(poly, edge, 1.2, true)
 	draw_line(base, base + dir * size * 0.85, edge, 1.0, true)
-
-
-## The flower in the middle: hit it for a perfect bounce.
-func _draw_target() -> void:
-	var c := _point(0.5)
-	for i in 5:
-		draw_circle(c + Vector2.from_angle(TAU * i / 5.0 - PI / 2) * 6.5, 5.2, Color(0.16, 0.25, 0.3, 0.5), true, -1.0, true)
-	for i in 5:
-		draw_circle(c + Vector2.from_angle(TAU * i / 5.0 - PI / 2) * 6.0, 4.4, Color(1, 1, 1) if icy else Color(1.0, 0.72, 0.85), true, -1.0, true)
-	draw_circle(c, 3.6, Color(1.0, 0.82, 0.25), true, -1.0, true)
 
 
 ## Frost crystals along an icy vine, and cracks that spread as it runs out of time.

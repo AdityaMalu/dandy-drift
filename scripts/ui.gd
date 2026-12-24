@@ -444,7 +444,7 @@ func _build_hud() -> void:
 	_pause_btn.offset_bottom = 98
 	_pause_btn.pressed.connect(func() -> void: set_paused(true))
 
-	_hint = _label("NEW!  Hit the flower in the middle for a perfect bounce", 27, Color.WHITE, 10)
+	_hint = _label("NEW!  Land in the middle of a vine for a perfect bounce", 27, Color.WHITE, 10)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint.offset_top = -72
 	_hint.offset_bottom = -28
