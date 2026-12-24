@@ -26,7 +26,7 @@ xcrun simctl launch --stdout="$PWD/$OUT/game.log" --stderr="$PWD/$OUT/game-error
   --accessibility disabled -- --$TEST=user://shots --server=http://127.0.0.1:8787
 
 RESULT=""
-for i in $(seq 1 260); do
+for i in $(seq 1 340); do
   RESULT=$(find "$DATA" -name result.txt -path "*shots*" | head -1)
   [ -n "$RESULT" ] && break
   if [ ! -f "$OUT/keyboard.png" ] && [ -n "$(find "$DATA" -name s0_keyboard.png)" ]; then

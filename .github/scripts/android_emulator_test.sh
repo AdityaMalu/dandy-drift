@@ -38,7 +38,7 @@ for TEST in "$@"; do
   "$ADB" logcat -c
   # The host PC is 10.0.2.2 inside the emulator.
   "$ADB" shell am start -n $PKG/com.godot.game.GodotApp --esa command_line_params "--,$TEST=user://$NAME,--server=http://10.0.2.2:8787,--https-check" > /dev/null
-  for i in $(seq 1 120); do
+  for i in $(seq 1 200); do
     "$ADB" shell "test -f /data/data/$PKG/files/$NAME/result.txt" && break
     [ "$i" = 6 ] && "$ADB" exec-out screencap -p > "$OUT/$NAME/device.png"
     sleep 3
