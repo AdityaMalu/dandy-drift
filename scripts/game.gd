@@ -605,7 +605,7 @@ func _notification(what: int) -> void:
 				get_tree().quit()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			# Switching apps or losing focus pauses an active run.
-			if state == State.PLAY and not ui.is_pause_open() and not _auto and not _test_mode:
+			if state == State.PLAY and not ui.is_pause_open() and not Save.is_test_run():
 				ui.set_paused(true)
 
 
