@@ -115,6 +115,10 @@ jobs:
     needs: build
     runs-on: macos-26-intel
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [scores-test, features-test]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -129,12 +133,12 @@ jobs:
       - name: Play through it in an iPhone simulator
         run: |
           tar -xzf simulator-app.tgz
-          bash .github/scripts/ios_simulator_test.sh "$PWD/DandyDrift.app" "$BUNDLE" test-results
+          bash .github/scripts/ios_simulator_test.sh "$PWD/DandyDrift.app" "$BUNDLE" test-results ${{ matrix.test }}
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: simulator-test
+          name: simulator-test-${{ matrix.test }}
           path: test-results
           if-no-files-found: ignore
 

@@ -1,9 +1,9 @@
 #!/bin/bash
-# Installs the game in an iPhone simulator and runs its own high-score test there,
+# Installs the game in an iPhone simulator and runs one of its own tests there,
 # against a local copy of the leaderboard server.
-#   ios_simulator_test.sh <DandyDrift.app> <bundle id> <results folder>
+#   ios_simulator_test.sh <DandyDrift.app> <bundle id> <results folder> [scores-test | features-test]
 set -euo pipefail
-APP=$1 BUNDLE=$2 OUT=$3
+APP=$1 BUNDLE=$2 OUT=$3 TEST=${4:-scores-test}
 mkdir -p "$OUT"
 
 # The newest iPhone available.
@@ -23,7 +23,7 @@ trap 'kill $SERVER 2>/dev/null || true; xcrun simctl shutdown "$UDID" || true' E
 xcrun simctl install "$UDID" "$APP"
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
 xcrun simctl launch --stdout="$PWD/$OUT/game.log" --stderr="$PWD/$OUT/game-errors.log" "$UDID" "$BUNDLE" \
-  --accessibility disabled -- --scores-test=user://shots --server=http://127.0.0.1:8787
+  --accessibility disabled -- --$TEST=user://shots --server=http://127.0.0.1:8787
 
 RESULT=""
 for i in $(seq 1 260); do
@@ -45,4 +45,4 @@ if [ -z "$RESULT" ]; then
   exit 1
 fi
 cat "$RESULT"
-grep -q "SCORES TEST PASSED" "$RESULT"
+grep -qE "^(SCORES|FEATURES) TEST PASSED" "$RESULT"
