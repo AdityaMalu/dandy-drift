@@ -120,11 +120,9 @@ flowchart LR
     game <--> save
   end
   subgraph cloud["Cloudflare"]
-    worker["Leaderboard server<br/>Worker"]
+    worker["Leaderboard server<br/>Worker, also runs daily<br/>to record champions"]
     db[("Database<br/>D1 / SQLite")]
-    timer["Daily timer<br/>00:10 UTC"]
     worker <--> db
-    timer --> worker
   end
   game -- "HTTPS + JSON, only after joining<br/>or opening an online board" --> worker
 ```
