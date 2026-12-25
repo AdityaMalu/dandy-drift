@@ -11,6 +11,6 @@
 5. **Create a draft release** `vX.Y.Z` with notes and checksums, attach `DandyDrift.exe` and `DandyDrift.apk`, then **publish** it.
 6. Publishing starts these GitHub Actions. The web version runs on its own; the other two run one after the other:
    - **Web version**: builds the browser version, tests it in Chrome and puts it online. If a test fails, the old version stays online.
-   - **iOS build**: builds and tests the iPhone version, then adds `DandyDrift-iOS.ipa` to the release (about 20-25 minutes later). If the simulator test fails, nothing is added; look at the run's screenshots, fix the problem and run it again with the release's tag.
+   - **iOS build**: builds the iPhone version and adds `DandyDrift-iOS.ipa` to the release. It is **not** tested: the simulator test is off for now. To run it, use *Run workflow* with *test* ticked.
    - **Email testers about a new release**: once the iOS build has finished, sends testers the Android and iPhone links. If the iOS build failed, the email has only the Android link.
 7. **Upload the AAB** to Play Console.

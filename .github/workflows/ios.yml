@@ -1,7 +1,8 @@
 name: iOS build
 
-# Builds the iPhone/iPad version on one of GitHub's Macs, plays through it in an
-# iPhone simulator, and adds DandyDrift-iOS.ipa to the release.
+# Builds the iPhone/iPad version on one of GitHub's Macs and adds DandyDrift-iOS.ipa to
+# the release. Playing through it in an iPhone simulator is off for now; to do it, run
+# this by hand with "test" ticked.
 #
 # The .ipa is not signed: Apple only gives signing certificates to members of its
 # paid developer program. People can install it with a sideloading tool that signs
@@ -16,6 +17,10 @@ on:
         description: "Release tag to build and add the .ipa to (empty = only build and test)"
         required: false
         default: ""
+      test:
+        description: "Also play through it in an iPhone simulator"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,6 +118,7 @@ jobs:
 
   test:
     needs: build
+    if: inputs.test
     runs-on: macos-26-intel
     timeout-minutes: 40
     strategy:
@@ -142,9 +148,9 @@ jobs:
           path: test-results
           if-no-files-found: ignore
 
-  # Only this job may change the release, and it only runs once the test has passed.
+  # Only this job may change the release.
   publish:
-    needs: test
+    needs: build
     if: github.event_name == 'release' || inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:

@@ -83,7 +83,7 @@ The released app uses a slim Godot engine without 3D, Vulkan, VR, navigation or 
 On Android, the back button pauses a run, and the game auto-pauses when you switch apps.
 
 ### iOS
-No Mac needed: [`.github/workflows/ios.yml`](.github/workflows/ios.yml) builds the app on GitHub's Macs whenever a release is published, plays through it in an iPhone simulator, and adds `DandyDrift-iOS.ipa` to the release. Start it by hand from *Actions → iOS build → Run workflow*.
+No Mac needed: [`.github/workflows/ios.yml`](.github/workflows/ios.yml) builds the app on GitHub's Macs whenever a release is published and adds `DandyDrift-iOS.ipa` to the release. Tick *test* when starting it by hand to also play through it in an iPhone simulator. Start it by hand from *Actions → iOS build → Run workflow*.
 On your own Mac: export the **iOS** preset (it creates an Xcode project), open it in Xcode, choose your team and run it on your device.
 
 ### Web
@@ -249,10 +249,9 @@ sequenceDiagram
 flowchart LR
   code["Code and local tests"] --> rel["Publish GitHub release<br/>with the signed APK"]
   rel --> ios["Build iPhone app"]
-  ios --> sim["Play it in an<br/>iPhone simulator"]
-  sim -- passed --> ipa["Add .ipa to release"]
+  ios -- built --> ipa["Add .ipa to release"]
   ipa --> mail["Email testers"]
-  sim -- failed --> mail2["Email testers<br/>Android link only"]
+  ios -- failed --> mail2["Email testers<br/>Android link only"]
   rel --> web["Build browser version"]
   web --> chrome["Play it in Chrome"]
   chrome -- passed --> pages["Put it online"]
