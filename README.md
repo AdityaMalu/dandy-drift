@@ -25,7 +25,14 @@ Draw springy vines under **Dandy**, a little dandelion puff, to keep it flying a
 - There is a **height limit**: a wavy wind line appears near the top of the screen, and Dandy gets knocked back down if it flies into it. No skipping the hazards by soaring over everything.
 - Touch the ground and Dandy gets *planted* and the run ends. Flying critters and spike balls *pop* Dandy.
 - **Perfect Bounce:** land in the middle of a vine (nothing marks it, so judge it by eye) to bounce higher and score 5 points times your streak, up to ×5.
-- **Score** = metres travelled + 5 × coins + perfect bounce points.
+- **Score** = metres travelled + 5 × coins + perfect bounce points, then halved on Easy or doubled on Hard.
+- **Difficulty:** pick it on the menu, above PLAY. Each level keeps its own best distance in each world, and all levels share one leaderboard.
+
+  | Level | Pace | Speeds up | Critters and spikes | Score |
+  |---|---|---|---|---|
+  | **Easy** | 20% slower | more slowly | fewer | half points |
+  | **Medium** | the original game | | | normal |
+  | **Hard** | 20% faster | sooner | more | double points |
 - **Your garden:** every run of 20 m or more grows a flower. There are 12 kinds, and longer runs grow rarer ones.
 - The first run includes a short **tutorial**. Replay it from *Settings → How to play*.
 - **Settings** (the cog wheel) has sound, vibration and a **battery saver**.
@@ -165,6 +172,7 @@ flowchart TD
 - **Bounce:** Dandy's speed is mirrored around the vine's normal (the direction the vine faces), with a minimum bounce strength. Hitting the middle adds 12%.
 - **Endless level:** short patterns of coins, critters, spikes and power-ups are picked at random and placed just ahead of the screen.
 - **Worlds and skins are data:** `catalog.gd` lists each world's rules (gravity, wind, icy vines, warm air, soft ground) and each skin's colours and extras. `game.gd` and `puff.gd` read them.
+- **Difficulty** (`LEVELS` in `catalog.gd`) scales the time step of the whole run, so a bounce keeps its height and shape and only the time to react changes. The point values come from a robot player's average scores on each level.
 - **Feel values** (gravity, bounce, speeds) are in `tune.gd` and can be changed live with the F1 panel.
 
 | File | What it does |
@@ -233,7 +241,7 @@ sequenceDiagram
 
 ## How it's developed
 1. **Prototype on PC:** the draw-and-bounce feel came first, tuned with the F1 panel.
-2. **Grow in versions:** Android (1.1), shop, worlds and missions (1.2), leaderboard (1.3), iPhone (1.3.1), then perfect bounces, garden, champions, and more worlds and skins (1.5).
+2. **Grow in versions:** Android (1.1), shop, worlds and missions (1.2), leaderboard (1.3), iPhone (1.3.1), then perfect bounces, garden, champions, and more worlds and skins (1.5), the browser version (1.6), and difficulty levels (1.7).
 3. **Test by playing:** the game has built-in tests that play it, check the rules and save screenshots. The same tests run on Windows, in an Android emulator and in an iPhone simulator.
 4. **Release:** follow the checklist in [docs/RELEASING.md](docs/RELEASING.md). GitHub does the rest:
 
@@ -254,7 +262,7 @@ The code is written with the help of [Claude Code](https://claude.com/claude-cod
 
 ## Testing
 - `godot --path . -- --autoshot=<folder> --coins=5000` runs a bot through every screen (shop, missions, all six worlds, a second chance) and saves screenshots to the folder. Test runs use a separate save file, so your real progress is never touched; `--coins=N` sets that test save's starting coins.
-- `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings, the newer worlds and the tutorial. Add `--https-check` to also read the live leaderboard over a secure connection.
+- `godot --path . -- --features-test=<folder>` checks perfect bounces, the garden, settings, the difficulty levels, the newer worlds and the tutorial. Add `--https-check` to also read the live leaderboard over a secure connection.
 - `node server/dev/dev.mjs --seed`, then `godot --path . -- --scores-test=<folder> --server=http://127.0.0.1:8787`, plays through the high score screens against a local server.
 - `node web/test.mjs <web build folder> scores-test` plays the same tests in Chrome or Edge. `features-test` and `physics-test` work too.
 - `godot --headless --path . -- --physics-test` checks the backward bounce and the left-wall bounce, and prints the results.

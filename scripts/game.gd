@@ -53,6 +53,7 @@ var _backdrop: Node2D
 var _ground: Array = []           # [grass, dirt] sprites, retextured per world
 var _world_id := "meadow"
 var _world: Dictionary = Catalog.WORLDS["meadow"]
+var _level: Dictionary = Catalog.LEVELS["medium"]
 var _bounces := 0
 var _powers := 0
 var _revived := false
@@ -405,6 +406,7 @@ func _reset_world() -> void:
 	_ceiling_cue.alpha = 0.0
 	puff.reset()
 	puff.set_skin(Save.skin)
+	puff.scale = Vector2.ONE * (1.6 if _garden_on else 1.0)  # the star of the menu
 	puff.position = Vector2(0, 360)
 	_bounces = 0
 	_powers = 0
@@ -456,6 +458,7 @@ func go_menu() -> void:
 func start_game() -> void:
 	get_tree().paused = false
 	_garden_on = false
+	_level = Catalog.LEVELS[Save.level]
 	_apply_world(Save.world)
 	_reset_world()
 	state = State.PLAY
@@ -478,7 +481,7 @@ func start_game() -> void:
 
 
 func _plant_record_flag() -> void:
-	_record_m = int(Save.world_best.get(_world_id, 0))
+	_record_m = Save.best_in(_world_id)
 	if _record_m < MIN_FLAG_M:
 		_record_m = 0
 		return
@@ -584,12 +587,12 @@ func _plant_sprout(at: Vector2) -> void:
 func _finish_run() -> void:
 	state = State.OVER
 	_apply_settings()
-	var score := _meters + _coins * COIN_POINTS + _bonus
+	var score := Catalog.level_score(_meters + _coins * COIN_POINTS + _bonus, Save.level)
 	var result := Save.record_run(score, {"coins": _coins, "meters": _meters, "bounces": _bounces, "powers": _powers, "flower": _flower})
 	result["perfects"] = _perfects
 	result["perfect_points"] = _bonus
 	ui.show_game_over(_death_title, score, _meters, _coins, result)
-	ui.send_run(_world_id, _meters, _coins, _bonus, ceili(_run_time), score)
+	ui.send_run(_world_id, Save.level, _meters, _coins, _bonus, ceili(_run_time), score)
 	Sfx.play("new_best" if result["best"] or result["world_best"] else "game_over", -2.0)
 
 
@@ -638,7 +641,7 @@ func _physics_process(delta: float) -> void:
 
 func _menu_update(delta: float) -> void:
 	puff.position.x += 70.0 * delta
-	puff.position.y = 300.0 + sin(_t * 1.8) * 18.0
+	puff.position.y = 216.0 + sin(_t * 1.8) * 12.0
 	puff.velocity = Vector2(70.0, cos(_t * 1.8) * 40.0)
 	cam.position.x = puff.position.x
 	cam.position.y = 360.0
@@ -650,6 +653,8 @@ func _menu_update(delta: float) -> void:
 func _play_update(delta: float) -> void:
 	if _tut_step > 0 and _update_tutorial():
 		return
+	_run_time += delta  # real seconds: the leaderboard compares them with its own clock
+	delta *= float(_level["pace"])
 	var steps := 4
 	for i in steps:
 		# The screen scrolls forward on its own; its left edge is a bouncy wall.
@@ -659,12 +664,11 @@ func _play_update(delta: float) -> void:
 			return
 	_max_x = maxf(_max_x, puff.position.x)
 	_meters = int((_max_x - _start_x) / PX_PER_M)
-	_run_time += delta
 	if _record_m > 0 and _meters > _record_m:
 		_record_m = 0
 		ui.toast("NEW RECORD!")
 		Sfx.play("new_best", -6.0)
-	_base_speed = minf(Tune.v("start_speed") + _meters * Tune.v("speed_ramp"), maxf(Tune.v("top_speed"), Tune.v("start_speed")))
+	_base_speed = minf(Tune.v("start_speed") + _meters * Tune.v("speed_ramp") * float(_level["ramp"]), maxf(Tune.v("top_speed"), Tune.v("start_speed")))
 	_update_camera(delta)
 	_update_ceiling_cue(delta)
 	_update_breeze(delta)
@@ -1010,7 +1014,7 @@ func _end_vine() -> void:
 	if vine != null and is_instance_valid(vine) and vine.length() < Vine.MIN_LEN:
 		vine.make_tap_platform(TAP_VINE_WIDTH)
 	if vine != null and is_instance_valid(vine) and _is_icy():
-		vine.start_life(float(_world["vine_life"]))
+		vine.start_life(float(_world["vine_life"]) / float(_level["pace"]))
 
 
 # ---------------- spawning ----------------
@@ -1049,7 +1053,8 @@ func _spawn_decor_until(limit_x: float) -> void:
 
 
 func _spawn_chunk(x0: float) -> float:
-	var d := clampf((x0 - _start_x) / PX_PER_M / 1500.0, 0.0, 1.0)
+	var danger := float(_level["danger"])
+	var d := clampf((x0 - _start_x) / PX_PER_M / 1500.0 * danger, 0.0, 1.0)
 	var w := 0.0
 	match _rng.randi_range(0, 5):
 		0, 1:  # arc
@@ -1089,10 +1094,10 @@ func _spawn_chunk(x0: float) -> float:
 	var gap := _rng.randf_range(260.0, 460.0) - d * 90.0
 	var hazard_x := x0 + w + gap * 0.5
 	var placed_hazard := false
-	if x0 - _start_x > 1800.0 and _rng.randf() < 0.22 + 0.5 * d:
+	if x0 - _start_x > 1800.0 and _rng.randf() < (0.22 + 0.5 * d) * danger:
 		_critter(Vector2(hazard_x + 200.0, _rng.randf_range(160.0, 520.0)))
 		placed_hazard = true
-	if d > 0.25 and _rng.randf() < 0.35 * d:
+	if d > 0.25 and _rng.randf() < 0.35 * d * danger:
 		_spike(Vector2(x0 + w * 0.5, _rng.randf_range(200.0, 520.0)))
 	if not placed_hazard and x0 - _start_x > 2400.0 and _rng.randf() < 0.16:
 		var kinds := ["gust", "shield", "magnet"]
@@ -1628,6 +1633,16 @@ func _run_scores_test() -> void:
 	await _shot("s8_my_runs")
 	fails += check.call("my runs sorted", Save.runs.map(func(r: Dictionary) -> int: return r["score"]) == [1200, 1000, 570])
 
+	# A Hard run is worth double, on the device and on the server.
+	Save.select_level("hard")
+	await tree.create_timer(1.1).timeout
+	finish.call(700, 60)
+	await settle.call()
+	await _shot("s8b_over_hard")
+	b = await Online.board("meadow", "all")
+	fails += check.call("hard run counts double online", int(b["me"]["score"]) == 2000 and Save.runs[0]["score"] == 2000)
+	Save.select_level("medium")
+
 	# Changed F1 tuning keeps scores offline.
 	Tune.values["gravity"] = 400.0
 	finish.call(900, 90)
@@ -1795,6 +1810,52 @@ func _run_features_test() -> void:
 	check.call("sound switch works", was_muted and not Save.muted)
 	check.call("battery saver off again", not Save.battery_saver and not puff.low_effects)
 	check.call("back closes settings, not the game", ui.close_panels() and ui.is_pause_open())
+
+	# Difficulty: the pace changes, the shape of a bounce doesn't.
+	var scroll := {}
+	var top := {}
+	for id in Catalog.LEVEL_ORDER:
+		Save.select_level(id)
+		start_game()
+		vine.fade()
+		vine = null
+		puff.invuln_time = 99.0
+		puff.position.y = 500.0
+		puff.velocity.y = -700.0
+		var left := _cam_left
+		top[id] = 999.0
+		for i in 60:
+			await tree.physics_frame
+			top[id] = minf(top[id], puff.position.y)
+		scroll[id] = _cam_left - left
+		if id == "medium":
+			await _shot("f10_medium")
+	check.call("easy is slower, hard is faster", absf(scroll["easy"] / scroll["medium"] - 0.8) < 0.03 and absf(scroll["hard"] / scroll["medium"] - 1.2) < 0.03)
+	check.call("bounces reach the same height", absf(top["easy"] - top["medium"]) < 5.0 and absf(top["hard"] - top["medium"]) < 5.0)
+	Save.world_best = {"meadow": 500}
+	Save.select_level("hard")
+	check.call("each level has its own best", Save.best_in("meadow") == 0)
+	start_game()
+	check.call("no flag from another level", _record_m == 0)
+	_meters = 300
+	_coins = 20
+	_finish_run()
+	check.call("hard pays double", Save.runs[0]["score"] == 800 and Save.runs[0]["level"] == "hard")
+	check.call("hard best is kept apart", Save.best_in("meadow") == 300 and Save.world_best["meadow"] == 500)
+	await tree.create_timer(0.3).timeout
+	await _shot("f11_over_hard")
+	go_menu()
+	await tree.create_timer(0.4).timeout
+	await _shot("f12_menu_hard")
+	ui.open_scores(false)
+	await tree.create_timer(0.2).timeout
+	await _shot("f13_runs_hard")
+	ui.close_panels()
+	ui._level_btns["easy"].pressed.emit()
+	var c := ConfigFile.new()
+	c.load(Save.TEST_PATH)
+	check.call("the menu picks and saves the level", Save.level == "easy" and c.get_value("settings", "level") == "easy")
+	ui._level_btns["medium"].pressed.emit()
 
 	# The newer worlds and their twists.
 	Save.worlds_owned = Catalog.WORLD_ORDER.duplicate()

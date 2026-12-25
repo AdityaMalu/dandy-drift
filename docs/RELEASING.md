@@ -4,6 +4,7 @@
    - `project.godot`: `config/version` (iOS uses this one)
    - `export_presets.cfg`: Windows `file_version` and `product_version`; both Android presets' `version/name`, and `version/code` **+1**
 2. **Test:** `--physics-test`, `--autoshot`, `--features-test` and `--scores-test` (see *Testing* in the README), and `npm test` in `server/`.
+   - If `server/` changed, deploy it **before** publishing the release (see `server/README.md`), then run `node server/dev/live-check.mjs <address>`. Version 1.7 needs this: an older server ignores the difficulty and gives every run normal points.
 3. **Build** Windows, Android (APK) and Android Play Store (AAB). See *Building* in the README.
    - Android uses the slim engine. Only after a Godot update, or if the game starts using something listed in `SCONS_FLAGS` in `.github/workflows/android-engine.yml`: push the change to the `engine` branch, wait for its emulator tests to pass, then download `android-templates` again, for both the APK template and `android/build` (from `android_source.zip`).
 4. **Commit and push** to `main`.

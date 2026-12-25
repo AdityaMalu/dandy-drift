@@ -56,12 +56,13 @@ var _world_idx := 0
 var _world_name: Label
 var _world_sub: Label
 var _play_btn: Button
+var _level_btns := {}
 var _shop_tab := "upgrades"
 var _shop_cards: HBoxContainer
 var _shop_note: Label
 var _tab_btns := {}
 var _missions_list: VBoxContainer
-var _missions_btn: Button
+var _missions_left_dot: Label     # how many of today's missions are still open
 var _scores: Control
 var _score_tabs := {}
 var _score_tab := "mine"          # mine | day | week | all
@@ -286,65 +287,108 @@ func _spacer(h: float) -> Control:
 	return s
 
 
+## Puts a full-width control at a height in the menu's box.
+func _place(box: Control, c: Control, y: float, h: float) -> void:
+	box.add_child(c)
+	c.position = Vector2(0, y)
+	c.size = Vector2(1280, h)
+
+
+## The world picker's arrows: quiet, so PLAY stays the only big green button.
+func _arrow(step: int) -> Button:
+	var b := _icon_button("button_round_depth_gloss.png", "icon_play_light.png", step < 0)
+	for st in [["normal", 0.55], ["hover", 0.7], ["pressed", 0.85]]:
+		b.add_theme_stylebox_override(st[0], _flat(Color(0.05, 0.15, 0.25, st[1]), 42))
+	(b.get_child(0) as Control).offset_bottom = 0
+	b.pressed.connect(_browse.bind(step))
+	return b
+
+
+## The smaller buttons along the bottom of the menu, all alike.
+func _dock_button(text: String, on_press: Callable) -> Button:
+	var b := _button(text, "button_rectangle_blue.png", Vector2(204, 62))
+	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(on_press)
+	return b
+
+
+func _dot_box() -> StyleBoxFlat:
+	var sb := _flat(Color(0.9, 0.27, 0.3), 17, Color.WHITE, 0, 0)
+	sb.set_border_width_all(2)
+	return sb
+
+
 # ---------- screens ----------
 
+## One clear path down the middle: world, difficulty, PLAY. Everything else is small and
+## out of the way. Positions are in a 1280x720 box that stays centred on any screen, so
+## they line up with the world behind it.
 func _build_menu() -> void:
 	_menu = _screen()
-	var col := _centered_column(_menu, 12)
-	var title := _label("DANDY DRIFT", 96, Color(1.0, 0.97, 0.82), 18)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu.add_child(cc)
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(1280, 720)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(box)
+
+	var title := _label("DANDY DRIFT", 80, Color(1.0, 0.97, 0.82), 18)
 	title.add_theme_color_override("font_outline_color", Color(0.2, 0.42, 0.14))
-	col.add_child(title)
-	col.add_child(_label("Draw vines. Bounce the puff. Drift forever!", 26, Color.WHITE, 8))
-	col.add_child(_spacer(118))
+	_place(box, title, 28, 100)
 
-	# World picker: < [ name / tagline ] >
-	var picker := _row(16)
-	var prev := _icon_button("button_round_depth_gloss.png", "icon_play_light.png", true)
-	prev.pressed.connect(func() -> void: _browse(-1))
-	picker.add_child(prev)
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0.88), 22, Color(0.7, 0.8, 0.88), 6, 16))
+	# World picker: < name / one line about it >
+	var picker := _row(8)
+	picker.add_child(_arrow(-1))
+	var card := VBoxContainer.new()
 	card.custom_minimum_size = Vector2(560, 0)
+	card.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.add_theme_constant_override("separation", 0)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 2)
-	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_world_name = _ink("", 36, Color(0.18, 0.4, 0.2))
-	cv.add_child(_world_name)
-	_world_sub = _ink("", 21)
-	cv.add_child(_world_sub)
-	card.add_child(cv)
+	_world_name = _label("", 40, Color.WHITE, 12)
+	card.add_child(_world_name)
+	_world_sub = _label("", 22, Color.WHITE, 6)
+	card.add_child(_world_sub)
 	picker.add_child(card)
-	var next := _icon_button("button_round_depth_gloss.png", "icon_play_light.png")
-	next.pressed.connect(func() -> void: _browse(1))
-	picker.add_child(next)
-	col.add_child(picker)
+	picker.add_child(_arrow(1))
+	_place(box, picker, 304, 88)
 
-	_play_btn = _button("PLAY", "button_rectangle_depth_gloss.png", Vector2(380, 92))
-	_play_btn.add_theme_font_size_override("font_size", 42)
+	# Difficulty: one switch with three positions.
+	var pill := PanelContainer.new()
+	var pill_box := _flat(Color(0.05, 0.15, 0.25, 0.55), 30, Color.TRANSPARENT, 0, 5)
+	pill_box.set_content_margin_all(5)
+	pill.add_theme_stylebox_override("panel", pill_box)
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var levels := _row(2)
+	for id in Catalog.LEVEL_ORDER:
+		var b := _button(str(Catalog.LEVELS[id]["name"]).to_upper(), "button_rectangle_blue.png", Vector2(150, 50))
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_constant_override("outline_size", 0)
+		b.pressed.connect(_pick_level.bind(id))
+		levels.add_child(b)
+		_level_btns[id] = b
+	pill.add_child(levels)
+	_place(box, _center(pill), 410, 60)
+
+	_play_btn = _button("PLAY", "button_rectangle_depth_gloss.png", Vector2(380, 96))
+	_play_btn.add_theme_font_size_override("font_size", 44)
 	_play_btn.pressed.connect(_on_play)
-	var pc := CenterContainer.new()
-	pc.add_child(_play_btn)
-	col.add_child(pc)
+	_place(box, _center(_play_btn), 490, 96)
 
 	var row := _row(14)
-	var shop := _button("SHOP", "button_rectangle_yellow.png", Vector2(196, 74))
-	shop.add_theme_font_size_override("font_size", 25)
-	shop.pressed.connect(open_shop)
-	row.add_child(shop)
-	_missions_btn = _button("MISSIONS", "button_rectangle_blue.png", Vector2(246, 74))
-	_missions_btn.add_theme_font_size_override("font_size", 25)
-	_missions_btn.pressed.connect(open_missions)
-	row.add_child(_missions_btn)
-	var garden := _button("GARDEN", "button_rectangle_yellow.png", Vector2(206, 74))
-	garden.add_theme_font_size_override("font_size", 25)
-	garden.pressed.connect(open_garden)
-	row.add_child(garden)
-	var scores := _button("SCORES", "button_rectangle_blue.png", Vector2(206, 74))
-	scores.add_theme_font_size_override("font_size", 25)
-	scores.pressed.connect(open_scores.bind(false))
-	row.add_child(scores)
-	col.add_child(row)
+	row.add_child(_dock_button("SHOP", open_shop))
+	var missions := _dock_button("MISSIONS", open_missions)
+	row.add_child(missions)
+	row.add_child(_dock_button("GARDEN", open_garden))
+	row.add_child(_dock_button("SCORES", open_scores.bind(false)))
+	_place(box, row, 636, 62)
+	_missions_left_dot = _label("", 20, Color.WHITE, 0)
+	_missions_left_dot.add_theme_stylebox_override("normal", _dot_box())
+	_missions_left_dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_missions_left_dot.size = Vector2(34, 34)
+	_missions_left_dot.position = Vector2(180, -12)
+	missions.add_child(_missions_left_dot)
 
 	_menu_best = _label("", 24, Color(1, 0.95, 0.7), 8)
 	_menu_best.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -595,21 +639,37 @@ func _browse(step: int) -> void:
 	world_browsed.emit(id)
 
 
+func _pick_level(id: String) -> void:
+	Save.select_level(id)
+	_refresh_picker()
+
+
 func _refresh_picker() -> void:
+	for l in _level_btns:
+		var on: bool = l == Save.level
+		var look := _flat(Color(1.0, 0.8, 0.2) if on else Color.TRANSPARENT, 25, Color.TRANSPARENT, 0, 4)
+		for st in ["normal", "hover", "pressed"]:
+			_level_btns[l].add_theme_stylebox_override(st, look)
+		for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_level_btns[l].add_theme_color_override(c, INK if on else Color.WHITE)
 	var id := _current_world()
 	var w: Dictionary = Catalog.WORLDS[id]
 	_world_name.text = str(w["name"]).to_upper()
 	if Save.owns_world(id):
-		var best := int(Save.world_best.get(id, 0))
-		_world_sub.text = str(w["tagline"]) + ("\nBest here: %d m" % best if best > 0 else "\nNo best here yet. Go drift!")
+		# The world's twist until there is a record to beat.
+		var best := Save.best_in(id)
+		var note := str(Catalog.LEVELS[Save.level]["note"]).capitalize()
+		_world_sub.text = "Your best: %d m" % best if best > 0 else str(w["tagline"])
+		if note != "":
+			_world_sub.text = "%s.  %s" % [note, _world_sub.text if best > 0 else "No best here yet."]
 		_play_btn.text = "PLAY"
 		_play_btn.icon = null
 		_play_btn.remove_theme_stylebox_override("normal")
 		_play_btn.remove_theme_stylebox_override("hover")
 		_play_btn.remove_theme_stylebox_override("pressed")
-		_play_btn.add_theme_font_size_override("font_size", 42)
+		_play_btn.add_theme_font_size_override("font_size", 44)
 	else:
-		_world_sub.text = str(w["tagline"]) + "\nLocked: unlock it with coins"
+		_world_sub.text = str(w["tagline"])
 		_play_btn.text = "UNLOCK  %d" % int(w["cost"])
 		_play_btn.icon = load(UI + "coin_gold.png")
 		_restyle(_play_btn, "button_rectangle_yellow.png")
@@ -1070,7 +1130,7 @@ func _build_scores() -> void:
 	col.add_child(tabs)
 
 	var body := _row(16)
-	_score_list = _score_panel(body, 650, 4)
+	_score_list = _score_panel(body, 716, 4)
 	_score_side = _score_panel(body, 370, 8)
 	col.add_child(body)
 	var back := _button("BACK", "button_rectangle_red.png", Vector2(240, 66))
@@ -1211,6 +1271,9 @@ func _fill_my_runs() -> void:
 		var where := "Earlier best"
 		if Catalog.WORLDS.has(run["world"]):
 			where = "%s  %s" % [Catalog.WORLDS[run["world"]]["name"], _short_date(str(run["date"]))]
+			var level := str(run.get("level", "medium"))
+			if level != "medium" and Catalog.LEVELS.has(level):
+				where += "  " + str(Catalog.LEVELS[level]["name"])
 		_score_row(_score_list, i + 1, where, int(run["score"]), "%d m" % int(run["meters"]) if int(run["meters"]) >= 0 else "")
 	if Save.runs.is_empty():
 		_note(_score_list, "No runs yet. Go drift!")
@@ -1417,7 +1480,7 @@ func _show_prize(p: Dictionary) -> void:
 	var puff: Node2D = Puff.new()
 	puff.preview = true
 	puff.scale = Vector2.ONE * 2.1
-	puff.position = Vector2(336, 92)
+	holder.resized.connect(func() -> void: puff.position = Vector2(holder.size.x * 0.5, 92))
 	holder.add_child(puff)
 	puff.set_skin(prize["skin"])
 	v.add_child(holder)
@@ -1509,14 +1572,14 @@ func _ask_name() -> void:
 
 
 ## Called when a run ends: sends it when the player has joined, and shows the rank.
-func send_run(world: String, meters: int, coins: int, bonus: int, seconds: int, score: int) -> void:
+func send_run(world: String, level: String, meters: int, coins: int, bonus: int, seconds: int, score: int) -> void:
 	_over_rank.text = ""
 	if not Online.available() or score <= 0:
 		return
 	if not Tune.is_default():
 		_over_rank.text = "F1 tuning is changed, so this run stays offline."
 		return
-	Online.keep_run(world, meters, coins, bonus, seconds, score)
+	Online.keep_run(world, level, meters, coins, bonus, seconds, score)
 	if not Online.joined():
 		_over_rank.text = "Tap SCORES to join the online leaderboard!"
 		return
@@ -1555,7 +1618,8 @@ func show_menu() -> void:
 	_refresh_picker()
 	Save.ensure_missions()
 	var left := _missions_left()
-	_missions_btn.text = "MISSIONS  %d" % left if left > 0 else "MISSIONS"
+	_missions_left_dot.text = str(left)
+	_missions_left_dot.visible = left > 0
 	_update_coins()
 	check_prizes()
 
@@ -1617,6 +1681,8 @@ func show_game_over(title: String, score: int, meters: int, coins: int, result: 
 	var perfects := int(result.get("perfects", 0))
 	if perfects > 0:
 		_over_stats.text += "   -   %d perfect  +%d" % [perfects, int(result["perfect_points"])]
+	if Catalog.LEVELS[Save.level]["note"] != "":
+		_over_stats.text += "   -   %s: %s" % [Catalog.LEVELS[Save.level]["name"], Catalog.LEVELS[Save.level]["note"]]
 	if result.get("best", false):
 		_over_best.text = "NEW BEST!"
 	elif int(result.get("place", 0)) > 1:

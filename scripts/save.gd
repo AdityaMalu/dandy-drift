@@ -16,13 +16,14 @@ var total_coins: int = 0
 var muted: bool = false
 var games_played: int = 0
 
-## The player's best runs, highest first: [{score, meters, coins, world, date}].
+## The player's best runs, highest first: [{score, meters, coins, world, level, date}].
 const MAX_RUNS := 10
 var runs: Array = []
 
+var level: String = "medium"          # difficulty, a key of Catalog.LEVELS
 var world: String = "meadow"
 var worlds_owned: Array = ["meadow"]
-var world_best: Dictionary = {}       # world id -> best metres
+var world_best: Dictionary = {}       # best metres, by _best_key()
 var upgrades: Dictionary = {}         # upgrade id -> level 0..5
 var skin: String = "classic"
 var skins_owned: Array = ["classic"]
@@ -108,6 +109,9 @@ func load_data() -> void:
 		# First start with a garden: grow one from the best runs so far.
 		for i in range(runs.size() - 1, -1, -1):
 			plant(pick_flower(int(runs[i]["meters"]), str(runs[i]["world"])))
+	level = str(c.get_value("settings", "level", "medium"))
+	if not Catalog.LEVELS.has(level):
+		level = "medium"
 	world = str(c.get_value("shop", "world", "meadow"))
 	worlds_owned = c.get_value("shop", "worlds_owned", ["meadow"])
 	world_best = c.get_value("shop", "world_best", {})
@@ -139,6 +143,7 @@ func save_data() -> void:
 	c.set_value("settings", "muted", muted)
 	c.set_value("settings", "vibration", vibration)
 	c.set_value("settings", "battery_saver", battery_saver)
+	c.set_value("settings", "level", level)
 	c.set_value("player", "tutorial_done", tutorial_done)
 	c.set_value("player", "knows_perfect", knows_perfect)
 	c.set_value("garden", "flowers", garden)
@@ -154,6 +159,24 @@ func save_data() -> void:
 	c.set_value("missions", "list", missions)
 	c.set_value("missions", "date", missions_date)
 	c.save(_path)
+
+
+# ---------------- difficulty ----------------
+
+func select_level(id: String) -> void:
+	level = id
+	save_data()
+
+
+## Each level has its own best distance. Medium keeps the plain world id, which is
+## what saves from before there were levels use.
+func _best_key(id: String) -> String:
+	return id if level == "medium" else id + ":" + level
+
+
+## Best metres in a world on the chosen level.
+func best_in(id: String) -> int:
+	return int(world_best.get(_best_key(id), 0))
 
 
 # ---------------- shop ----------------
@@ -364,14 +387,14 @@ func record_run(score: int, stats: Dictionary) -> Dictionary:
 	var bonus := coin_bonus(coins)
 	total_coins += coins + bonus
 	best_distance = maxi(best_distance, meters)
-	var wb := meters > int(world_best.get(world, 0))
+	var wb := meters > best_in(world)
 	if wb:
-		world_best[world] = meters
+		world_best[_best_key(world)] = meters
 	var is_best := score > best_score
 	if is_best:
 		best_score = score
 	var place := _add_run({"score": score, "meters": meters, "coins": coins,
-		"world": world, "date": Time.get_date_string_from_system()})
+		"world": world, "level": level, "date": Time.get_date_string_from_system()})
 	var done := _apply_missions(stats)
 	var flower := str(stats.get("flower", ""))
 	var new_flower := plant(flower)

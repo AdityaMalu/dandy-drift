@@ -71,6 +71,21 @@ test("perfect bounce bonus counts, within reason", async () => {
   assert.equal((await run(1, 200, { bonus: -5 })).error, "bad_run");
 });
 
+test("difficulty changes what a run is worth", async () => {
+  const { env, join, run, board } = setup();
+  for (let i = 1; i <= 4; i++) await join(i, `Player ${i}`);
+  assert.equal((await run(1, 201, { coins: 10, level: "easy" })).score, 125); // 251 points at half, rounded down
+  assert.equal((await run(2, 201, { coins: 10, level: "medium" })).score, 251);
+  assert.equal((await run(3, 201, { coins: 10, level: "hard" })).score, 502);
+  assert.equal((await run(4, 201, { coins: 10 })).score, 251); // games from before v1.7
+  assert.equal((await board(1)).top[0].name, "Player 3");
+  env.now += 400e3;
+  for (const level of ["insane", "", 3, "toString", {}]) assert.equal((await run(1, 10, { level })).error, "bad_run", String(level));
+  // Hard runs move faster, so they may cover more ground in the same time.
+  assert.equal((await run(1, 4000, { seconds: 100 })).error, "impossible_run");
+  assert.equal((await run(1, 4000, { seconds: 100, level: "hard" })).score, 8000);
+});
+
 test("impossible runs are refused", async () => {
   const { env, join, run } = setup();
   await join(1, "Sunny");

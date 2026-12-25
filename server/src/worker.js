@@ -3,7 +3,7 @@
 //   GET    /v1/board?world=meadow|any&period=day|week|all   top 10, plus your rank and neighbours
 //   POST   /v1/player  {name}                       join, or change your name
 //   DELETE /v1/player                               delete your name and every score
-//   POST   /v1/score   {world, meters, coins, bonus, seconds, age}
+//   POST   /v1/score   {world, level, meters, coins, bonus, seconds, age}
 //   POST   /v1/report  {pid}                        report a player's name
 //   GET    /v1/rewards                              champion prizes you haven't collected
 //   POST   /v1/rewards {ids}                        marks prizes as collected
@@ -19,6 +19,13 @@ import { checkName, nameKey } from "./names.js";
 export const WORLDS = ["meadow", "seaside", "snowy", "desert", "candy", "moon"];
 const ANY = "any";
 const COIN_POINTS = 5;          // must match COIN_POINTS in scripts/game.gd
+// Difficulty, as in LEVELS in scripts/catalog.gd: the percentage of the points a run is
+// worth, and how much faster than usual it can go.
+const LEVELS = {
+  easy: { points: 50, pace: 1 },
+  medium: { points: 100, pace: 1 },
+  hard: { points: 200, pace: 1.2 },
+};
 const MAX_SPEED = 37.5;         // m/s: the game's 1500 px/s speed cap at 40 px per metre
 const MAX_COINS_PER_M = 1.2;    // densest coin pattern the game spawns
 const MAX_BONUS_PER_S = 50;     // two perfect bounces a second at the top 25 points each
@@ -153,8 +160,11 @@ async function addScore(db, id, data, now) {
   const coins = wholeNumber(data.coins, 10_000_000);
   const bonus = wholeNumber(data.bonus ?? 0, 10_000_000);  // perfect bounces, since v1.4
   const age = wholeNumber(data.age ?? 0, MAX_AGE_S);
-  if (meters > seconds * MAX_SPEED + 60 || coins > meters * MAX_COINS_PER_M + 40
-      || bonus > seconds * MAX_BONUS_PER_S) {
+  const name = data.level ?? "medium";                      // sent since v1.7
+  if (!Object.hasOwn(LEVELS, name)) throw new HttpError(400, "bad_run");
+  const level = LEVELS[name];
+  if (meters > seconds * MAX_SPEED * level.pace + 60 || coins > meters * MAX_COINS_PER_M + 40
+      || bonus > seconds * MAX_BONUS_PER_S * level.pace) {
     throw new HttpError(422, "impossible_run");
   }
   // A run can't take longer than the time since this player's previous one.
@@ -165,7 +175,7 @@ async function addScore(db, id, data, now) {
   if (!player) throw new HttpError(401, "join_first");
   if (last && (now - last.at) / 1000 < Math.max(seconds - CLOCK_SLACK_S, 1)) throw new HttpError(429, "too_fast");
 
-  const score = meters + coins * COIN_POINTS + bonus;
+  const score = Math.floor((meters + coins * COIN_POINTS + bonus) * level.points / 100);
   const at = now - age * 1000;
   const upsert = db.prepare(`
     INSERT INTO scores (world, period, player_id, score, meters, coins, at) VALUES (?, ?, ?, ?, ?, ?, ?)

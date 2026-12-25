@@ -2,6 +2,24 @@ extends RefCounted
 ## Everything coins can buy: worlds, upgrades, skins and boosts, plus the
 ## daily mission templates. Pure data; Save keeps what the player owns.
 
+const LEVEL_ORDER := ["easy", "medium", "hard"]
+
+## Difficulty. Medium is the original game. pace speeds up or slows down everything in
+## a run together, so bounces keep their shape and only the time to react changes.
+## points must match LEVELS in server/src/worker.js.
+const LEVELS := {
+	"easy": {
+		"name": "Easy",
+		"pace": 0.8,
+		"ramp": 0.7,              # times the usual speed-up per metre
+		"danger": 0.6,            # times the usual number of critters and spikes
+		"points": 50,             # percent of the usual score
+		"note": "half points",
+	},
+	"medium": {"name": "Medium", "pace": 1.0, "ramp": 1.0, "danger": 1.0, "points": 100, "note": ""},
+	"hard": {"name": "Hard", "pace": 1.2, "ramp": 1.5, "danger": 1.3, "points": 200, "note": "double points"},
+}
+
 const WORLD_ORDER := ["meadow", "seaside", "snowy", "desert", "candy", "moon"]
 
 ## Each world: name, price, tagline, and the gameplay twist values game.gd reads.
@@ -190,3 +208,8 @@ const MISSIONS_PER_DAY := 3
 static func upgrade_cost(id: String, level: int) -> int:
 	var costs: Array = UPGRADES[id]["costs"]
 	return costs[level] if level < costs.size() else -1
+
+
+## What a run is worth on a difficulty level.
+static func level_score(points: int, level: String) -> int:
+	return points * int(LEVELS[level]["points"]) / 100
