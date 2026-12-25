@@ -1,6 +1,6 @@
 # Privacy Policy for Dandy Drift
 
-_Last updated: 24 December 2026_
+_Last updated: 25 December 2026_
 
 Dandy Drift is a free, open-source game ("the app"). This policy explains what happens to your information when you play it.
 
@@ -21,7 +21,9 @@ The server runs on Cloudflare. Like any website, Cloudflare handles your IP addr
 
 **How long we keep it:** daily and weekly scores and wins are deleted after about 8 weeks. Your name and all-time scores stay until you delete them.
 
-**Deleting it:** tap **SCORES → LEAVE** in the game. This deletes your name, scores, wins, player ID and reports from the server straight away. If you uninstalled the game without leaving, open an issue at the address below with your leaderboard name and score, and we will remove them.
+**Deleting it:** tap **SCORES → LEAVE** in the game. This deletes your name, scores, wins, player ID and reports from the leaderboard straight away. If you no longer have the game, you can still ask us to delete them: see [Delete your Dandy Drift data](https://github.com/AdityaMalu/dandy-drift/blob/main/DELETE_DATA.md).
+
+**Backups:** Cloudflare keeps a recovery history of the database for up to 30 days, so deleted data can stay in it for that long. We use it only to repair the database.
 
 ## The browser version
 The browser version is a web page hosted by GitHub Pages. Like any web host, GitHub handles your IP address to send you the page. The page sets no cookies and loads nothing from other companies. It saves your progress in your browser's own storage; clearing the site's data deletes it.
