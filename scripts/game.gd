@@ -56,6 +56,7 @@ var _world: Dictionary = Catalog.WORLDS["meadow"]
 var _level: Dictionary = Catalog.LEVELS["medium"]
 var _bounces := 0
 var _powers := 0
+var _mission_coins := 0           # paid by missions completed during this run
 var _revived := false
 var _breeze := 0.0                # px/s^2 sideways push (Seaside Cliffs)
 var _breeze_goal := 0.0
@@ -410,6 +411,7 @@ func _reset_world() -> void:
 	puff.position = Vector2(0, 360)
 	_bounces = 0
 	_powers = 0
+	_mission_coins = 0
 	_revived = false
 	_run_time = 0.0
 	_record_m = 0
@@ -588,12 +590,26 @@ func _finish_run() -> void:
 	state = State.OVER
 	_apply_settings()
 	var score := Catalog.level_score(_meters + _coins * COIN_POINTS + _bonus, Save.level)
-	var result := Save.record_run(score, {"coins": _coins, "meters": _meters, "bounces": _bounces, "powers": _powers, "flower": _flower})
+	var stats := _run_stats()
+	stats["flower"] = _flower
+	var result := Save.record_run(score, stats)
+	_announce_missions(result["missions"])
+	result["mission_coins"] = _mission_coins
 	result["perfects"] = _perfects
 	result["perfect_points"] = _bonus
 	ui.show_game_over(_death_title, score, _meters, _coins, result)
 	ui.send_run(_world_id, Save.level, _meters, _coins, _bonus, ceili(_run_time), score)
 	Sfx.play("new_best" if result["best"] or result["world_best"] else "game_over", -2.0)
+
+
+func _run_stats() -> Dictionary:
+	return {"coins": _coins, "meters": _meters, "bounces": _bounces, "powers": _powers}
+
+
+func _announce_missions(done: Array) -> void:
+	for m in done:
+		_mission_coins += int(m["reward"])
+		ui.mission_popup(m)
 
 
 func _notification(what: int) -> void:
@@ -679,6 +695,7 @@ func _play_update(delta: float) -> void:
 	if _coin_streak_t <= 0.0:
 		_coin_streak = 0
 	ui.set_hud(_meters, _coins)
+	_announce_missions(Save.finish_missions(_run_stats(), false))
 	if puff.gust_time > 0.0:
 		ui.set_power("GUST  %d" % ceili(puff.gust_time))
 	elif puff.magnet_time > 0.0:
@@ -1856,6 +1873,43 @@ func _run_features_test() -> void:
 	c.load(Save.TEST_PATH)
 	check.call("the menu picks and saves the level", Save.level == "easy" and c.get_value("settings", "level") == "easy")
 	ui._level_btns["medium"].pressed.emit()
+
+	# Missions pay during the run, with a popup, and the run's coins fly into the total.
+	var kept := Save.missions
+	Save.missions = [
+		{"kind": "dist_run", "text": "Fly 50 m in one run", "target": 50, "reward": 40, "progress": 0, "done": false},
+		{"kind": "coins_day", "text": "Collect 30 coins today", "target": 30, "reward": 60, "progress": 15, "done": false},
+		{"kind": "runs_day", "text": "Finish 1 run today", "target": 1, "reward": 25, "progress": 0, "done": false},
+	]
+	Save.total_coins = 100
+	start_game()
+	puff.invuln_time = 99.0
+	_max_x = _start_x + 60.0 * PX_PER_M
+	await tree.physics_frame
+	await tree.physics_frame
+	check.call("a mission pays during the run", Save.missions[0]["done"] and Save.total_coins == 140)
+	check.call("with a popup", ui._mission_card != null and _mission_coins == 40)
+	check.call("running totals wait for the end", int(Save.missions[1]["progress"]) == 15 and not Save.missions[2]["done"])
+	for i in 45:
+		await tree.physics_frame
+	await _shot("f14_mission_popup")
+	check.call("it pays only once", Save.total_coins == 140)
+	_coins = 10
+	_bounces = 0
+	_finish_run()
+	check.call("the end counts today's coins and runs", int(Save.missions[1]["progress"]) == 25 and Save.missions[2]["done"])
+	check.call("the total has everything", Save.total_coins == 100 + 40 + 10 + Save.coin_bonus(10) + 25)
+	check.call("the coin counter starts from before the run", ui._coin_badge_label.text == "100")
+	await tree.create_timer(1.1).timeout
+	await _shot("f15_coins_flying")
+	await tree.create_timer(1.6).timeout
+	await _shot("f16_popup_after_run")
+	var coin_limit := Time.get_ticks_msec() + 20000
+	while not ui._flying.is_empty() and Time.get_ticks_msec() < coin_limit:
+		await tree.create_timer(0.1).timeout
+	check.call("the counter ends on the real total", ui._flying.is_empty() and ui._coin_badge_label.text == str(Save.total_coins))
+	Save.missions = kept
+	go_menu()
 
 	# The newer worlds and their twists.
 	Save.worlds_owned = Catalog.WORLD_ORDER.duplicate()

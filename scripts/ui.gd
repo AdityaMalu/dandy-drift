@@ -49,6 +49,10 @@ var _coin_badge: Control
 var _coin_badge_label: Label
 var _toast: Label
 var _toast_tw: Tween
+var _mission_queue: Array = []    # completed missions waiting for their popup
+var _mission_card: Control
+var _coin_tw: Tween               # coins flying into the total after a run
+var _flying: Array = []
 var _corners: Array = []          # [control, side, left offset, right offset]
 var _test_notch := 0.0
 var _pause_btn: Button
@@ -1155,6 +1159,7 @@ func _score_panel(parent: Control, width: float, sep: int) -> VBoxContainer:
 
 func open_scores(from_over: bool) -> void:
 	_scores_from_over = from_over
+	_update_coins()
 	_menu.visible = false
 	_over.visible = false
 	_coin_badge.visible = false
@@ -1634,6 +1639,7 @@ func show_hud() -> void:
 	_hide_scores()
 	_garden.visible = false
 	_coin_badge.visible = false
+	_update_coins()
 	set_hud(0, 0)
 	set_power("")
 	set_breeze("")
@@ -1674,7 +1680,6 @@ func show_game_over(title: String, score: int, meters: int, coins: int, result: 
 	_hud.visible = false
 	_pause.visible = false
 	_over.visible = true
-	_coin_badge.visible = true
 	_over_title.text = title
 	_over_score.text = str(score)
 	_over_stats.text = "%d m   -   %d coins" % [meters, coins]
@@ -1698,10 +1703,113 @@ func show_game_over(title: String, score: int, meters: int, coins: int, result: 
 	var bonus := int(result.get("bonus", 0))
 	if bonus > 0:
 		lines.append("+%d bonus coins from Coin Bonus" % bonus)
-	for m in result.get("missions", []):
-		lines.append("Mission done: %s   +%d" % [m["text"], int(m["reward"])])
+	var from_missions := int(result.get("mission_coins", 0))
+	if from_missions > 0:
+		lines.append("+%d coins from missions" % from_missions)
 	_over_extra.text = "\n".join(lines)
+	_fly_coins(coins + bonus + from_missions)
+
+
+## The coins a run earned fly from the results into the total, which counts up.
+func _fly_coins(earned: int) -> void:
 	_update_coins()
+	_coin_badge.visible = true
+	if earned <= 0:
+		return
+	var total := Save.total_coins
+	_coin_badge_label.text = str(total - earned)
+	await get_tree().process_frame  # so the results have their places
+	if not _over.visible or Save.total_coins != total:
+		return
+	var from := _over_stats.get_global_rect().get_center()
+	var to := (_coin_badge.get_child(0).get_child(0) as Control).get_global_rect().get_center()
+	var plus := _label("+%d" % earned, 34, Color(1, 0.92, 0.5), 10)
+	plus.position = Vector2(_coin_badge.position.x + 18, 92)
+	plus.modulate.a = 0.0
+	add_child(plus)
+	_flying = [plus]
+	var n := mini(earned, 6 if Save.battery_saver else 16)
+	_coin_tw = create_tween().set_parallel(true)
+	_coin_tw.tween_property(plus, "modulate:a", 1.0, 0.2).set_delay(0.3)
+	for i in n:
+		var c := _icon(UI + "coin_gold.png", 40)
+		c.size = Vector2(40, 40)
+		c.modulate.a = 0.0
+		c.z_index = 1
+		add_child(c)
+		_flying.append(c)
+		var start := from + Vector2(randf_range(-150, 150), randf_range(-26, 26)) - c.size * 0.5
+		var bend := start.lerp(to, 0.35) + Vector2(0, randf_range(40, 150))
+		var end := to - c.size * 0.5
+		var delay := 0.45 + i * 0.06
+		c.position = start
+		_coin_tw.tween_property(c, "modulate:a", 1.0, 0.12).set_delay(delay)
+		_coin_tw.tween_method(func(t: float) -> void:
+			c.position = start.lerp(bend, t).lerp(bend.lerp(end, t), t), 0.0, 1.0, 0.6) \
+			.set_delay(delay).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_coin_tw.tween_callback(func() -> void:
+			c.visible = false
+			_coin_badge_label.text = str(total - earned + earned * (i + 1) / n)
+			Sfx.play("coin", -11.0, 0.95 + i * 0.04, 0.0)
+			_bump(_coin_badge)).set_delay(delay + 0.6)
+	_coin_tw.chain().tween_interval(0.9)
+	_coin_tw.chain().tween_callback(_update_coins)
+
+
+func _bump(c: Control) -> void:
+	c.pivot_offset = c.size * 0.5
+	c.scale = Vector2.ONE * 1.12
+	create_tween().tween_property(c, "scale", Vector2.ONE, 0.12)
+
+
+## Tells the player about a completed mission, during a run or after it. The card never
+## stops the game or catches a tap. Several wait their turn.
+func mission_popup(m: Dictionary) -> void:
+	_mission_queue.append(m)
+	if _mission_card == null:
+		_next_mission_card()
+
+
+func _next_mission_card() -> void:
+	if _mission_queue.is_empty():
+		_mission_card = null
+		return
+	var m: Dictionary = _mission_queue.pop_front()
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	var card := PanelContainer.new()
+	card.name = "MissionCard"
+	card.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, 0.97), 22, Color(1.0, 0.8, 0.2), 7, 18))
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r := _row(18)
+	var tick := PanelContainer.new()
+	tick.add_theme_stylebox_override("panel", _flat(Color(0.18, 0.75, 0.45), 28, Color.TRANSPARENT, 0, 10))
+	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tick.add_child(_icon(UI + "icon_check.png", 34))
+	r.add_child(tick)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_ink("MISSION COMPLETE!", 27, Color(0.13, 0.5, 0.3)))
+	v.add_child(_ink(str(m["text"]), 19))
+	r.add_child(v)
+	r.add_child(_icon(UI + "coin_gold.png", 38))
+	r.add_child(_ink("+%d" % int(m["reward"]), 32, Color(0.72, 0.48, 0.02)))
+	card.add_child(r)
+	cc.add_child(card)
+	add_child(cc)
+	_mission_card = cc
+	Sfx.play("new_best", -7.0, 1.15)
+	cc.position.y = -130.0
+	var tw := cc.create_tween()
+	tw.tween_property(cc, "position:y", 12.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.4)
+	tw.tween_property(cc, "position:y", -140.0, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		cc.queue_free()
+		_next_mission_card())
 
 
 func toast(text: String) -> void:
@@ -1715,7 +1823,14 @@ func toast(text: String) -> void:
 	_toast_tw.tween_property(_toast, "modulate:a", 0.0, 0.5)
 
 
+## Shows the real total, and ends any coins still on their way to it.
 func _update_coins() -> void:
+	if _coin_tw != null:
+		_coin_tw.kill()
+		_coin_tw = null
+	for c in _flying:
+		c.queue_free()
+	_flying.clear()
 	if _coin_badge_label != null:
 		_coin_badge_label.text = str(Save.total_coins)
 

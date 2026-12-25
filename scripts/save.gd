@@ -351,10 +351,12 @@ func ensure_missions() -> void:
 	save_data()
 
 
-## Updates mission progress with one run's stats and pays out any that just
-## finished. Returns the missions completed by this run.
-func _apply_missions(stats: Dictionary) -> Array:
-	ensure_missions()
+## Pays out the missions that a run completes, and returns them. Called while the run
+## is still going, and once more when it is over: only then does progress towards the
+## missions that need several runs count for good.
+func finish_missions(stats: Dictionary, over: bool) -> Array:
+	if over:
+		ensure_missions()
 	var finished: Array = []
 	for m in missions:
 		if m["done"]:
@@ -366,19 +368,23 @@ func _apply_missions(stats: Dictionary) -> Array:
 			"bounces_run": p = maxi(p, int(stats["bounces"]))
 			"coins_day": p += int(stats["coins"])
 			"powers_day": p += int(stats["powers"])
-			"runs_day": p += 1
-		m["progress"] = mini(p, int(m["target"]))
+			"runs_day": p += 1 if over else 0
+		if over or p >= int(m["target"]):
+			m["progress"] = mini(p, int(m["target"]))
 		if p >= int(m["target"]):
 			m["done"] = true
 			total_coins += int(m["reward"])
 			finished.append(m)
+	if not over and not finished.is_empty():
+		save_data()
 	return finished
 
 
 # ---------------- runs ----------------
 
 ## Records a finished run. stats: coins, meters, bounces, powers.
-## Returns {best, bonus, missions, world_best, place} (place: 1-10 in the
+## Returns {best, bonus, missions, world_best, place} (missions: those that only the
+## end of the run completed; place: 1-10 in the
 ## player's own top 10, or 0).
 func record_run(score: int, stats: Dictionary) -> Dictionary:
 	var coins: int = int(stats["coins"])
@@ -395,7 +401,7 @@ func record_run(score: int, stats: Dictionary) -> Dictionary:
 		best_score = score
 	var place := _add_run({"score": score, "meters": meters, "coins": coins,
 		"world": world, "level": level, "date": Time.get_date_string_from_system()})
-	var done := _apply_missions(stats)
+	var done := finish_missions(stats, true)
 	var flower := str(stats.get("flower", ""))
 	var new_flower := plant(flower)
 	save_data()
