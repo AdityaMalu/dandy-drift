@@ -55,7 +55,7 @@ Every coin you collect is banked when the run ends. Spend coins on:
 | **Skins** | Shop → Skins | Classic, Golden (400), Blossom (400), Mint (400), Bumble (600), Peppermint (700), Frost (800), Ember (1000), Midnight (1200), Rainbow (1500), Galaxy (2500). Looks only. **Daystar** and **Champion** can only be won, see *High scores* below. |
 | **Second Chance** | Shop → Boosts | 150 each, hold up to 5. Used automatically the first time Dandy falls in a run: it springs back up with 2 s of invulnerability. |
 
-**Daily missions** (menu → Missions): three new missions every day, such as "Collect 50 coins in one run". Finishing one pays 40–120 coins.
+**Daily missions** (menu → Missions): three new missions every day, such as "Collect 50 coins in one run". Finishing one pays 40–120 coins straight away, even in the middle of a run.
 Each world remembers its own best distance. All prices and mission values live in `scripts/catalog.gd`.
 
 ## Tuning panel (F1)
