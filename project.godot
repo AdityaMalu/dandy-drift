@@ -15,7 +15,7 @@ boot_splash/fullsize=false
 boot_splash/use_filter=true
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
-config/version="1.7.0"
+config/version="1.8.0"
 config/quit_on_go_back=false
 
 [autoload]
